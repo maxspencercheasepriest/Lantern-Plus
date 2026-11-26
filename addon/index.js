@@ -1,0 +1,85 @@
+// Lantern Plus: the add-on that turns the free Lantern core into Lantern Server.
+//   import { startServer } from '<core>/server.js';
+//   import { lanternPlus } from '<plus>/addon/index.js';
+//   startServer({ port, dataDir, addon: lanternPlus({ serverEdition }) });
+// The core calls the hooks below (see the `addon` notes in core/server.js): setup() mounts routes and pages,
+// join() says who someone is from their login, socket() adds the vault's socket events, playTime() counts
+// time at the table onto accounts, stop() shuts the backups and the temporary address down.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Accounts, readCookie } from './accounts.js';
+import { Modules, Vault, Lfg } from './community.js';
+import { startBackups, keepQuickTunnel } from './serveredition.js';
+import { mountRoutes } from './routes.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(HERE, '..', 'public');
+export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version;
+
+/**
+ * opts.serverEdition: { root, platform, backupDays, repo, token, quickTunnel } when running as Lantern Server
+ * (start.mjs); left out for a plain `npm start` with logins.
+ */
+export function lanternPlus(opts = {}) {
+  let accounts, modules, vault, lfg, stopBackups, quickTunnel;
+  return {
+    home: true, // "/" without a game goes to Your games
+    clientScripts: ['/plus/js/plus.js'],
+
+    setup(core) {
+      const { app, express, DATA_DIR, UPLOAD_DIR, log } = core;
+      // the PDF library is made a little later in the core: reach it when it's needed
+      const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
+      accounts = new Accounts(DATA_DIR);
+      modules = new Modules(path.join(DATA_DIR, 'modules'), { uploadsDir: UPLOAD_DIR, library });
+      vault = new Vault(DATA_DIR);
+      lfg = new Lfg(DATA_DIR);
+      const SE = opts.serverEdition;
+      if (SE && SE.backupDays !== 0) stopBackups = startBackups(DATA_DIR, { keep: SE.backupDays ?? 14, log });
+      if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log });
+
+      // our pages and browser files
+      app.use('/plus', express.static(PUBLIC));
+      for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
+      mountRoutes(core, { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION });
+    },
+
+    /** Who's joining: from their login, and only into a game that's theirs. */
+    join({ socket, payload, room }) {
+      const u = accounts.sessionUser(readCookie(socket.handshake.headers.cookie) || payload.session);
+      if (!u) return { error: 'Log in first' };
+      const role = accounts.roleIn(u.name, room);
+      if (!role) return { error: "You're not in that game — ask its GM for an invite link" };
+      return { name: u.name, isGM: role === 'gm' };
+    },
+
+    /** Time at the table, onto the account. */
+    playTime(name, room, ms) { accounts?.addPlayTime(name, room, ms); },
+
+    /** The character vault's socket events. */
+    socket({ socket, guard, ok, me, room, core }) {
+      socket.on('vault:list', guard((p, ack) => {
+        ok(ack, { characters: vault.list(me().name).map(({ data, ...c }) => c) });
+      }));
+      socket.on('vault:save', guard((p, ack) => {
+        const r = room();
+        const s = r.sheets.find((x) => x.id === p.id);
+        if (!s) throw new Error('No such sheet');
+        if (!core.canEditSheet(s, me())) throw new Error('You can only save your own characters');
+        const c = vault.save(me().name, s, { room: r.id, roomTitle: core.normalPage(r.page).title || r.id });
+        ok(ack, { id: c.id, name: c.name });
+      }));
+      socket.on('vault:add', guard((p, ack) => {
+        const r = room();
+        const c = vault.get(me().name, String(p.id || ''));
+        if (!c) throw new Error("That character isn't in your vault");
+        const sheet = { id: core.uid(), owner: me().name, shared: false, system: c.system, data: core.cleanSheetData(c.data || {}), updated: Date.now() };
+        r.sheets.push(sheet);
+        core.sendSheets(r); core.save(r); ok(ack, { id: sheet.id });
+      }));
+    },
+
+    stop() { stopBackups?.(); quickTunnel?.stop(); },
+  };
+}

@@ -1,0 +1,35 @@
+# Lantern Plus: notes for Claude
+
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.28.0** (`package.json`), which is Lantern Server's version.
+
+Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
+
+## How it fits together
+
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit: to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
+  - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
+  - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
+  - `addon.socket({ socket, guard, gmOnly, ok, fail, me, room(), core })`: extra socket events (the vault's).
+  - `addon.playTime(name, room, ms)`, `addon.stop()`, `addon.home` (`/` without a game goes to Your games), `addon.clientScripts` (injected into the table page's index.html).
+  - In the browser, `addExt(kind, item)` from `/js/util.js` adds buttons: `campaign` (campaign page), `sheet` (a sheet's bottom bar), `sheetsPanel` (Sheets tab). `public/js/plus.js` adds Publish…, Save to my vault, From my vault, and takes over the join from the login.
+- Pages: `/home.html` and `/lfg.html` are served by the add-on; its other files are under `/plus/` (`public/`). They import core modules by absolute path (`/js/util.js`, `/js/markdown.js`, `/rules/references.js`).
+- What each file does: see the README's table, and the core's old feature-map rows for Logins, Lantern Server and Community, which still describe the behaviour (moved here in 0.28.0).
+
+## Testing
+
+- `(cd core && npm ci) && npm ci && npm test` runs `test/*.test.js` (15 tests: accounts on port 3996, community on 3994, serveredition). The server tests spawn `start-dev.js` (core + add-on).
+- Browser checks: `PORT=… GM_PASSWORD=… DATA_DIR=<scratch> node start-dev.js`, then Python Playwright as in the core's notes. In-game buttons from the add-on carry `data-ext="campaign:0"` etc.
+- Build and run a real package: `node scripts/build-server.js linux-x64 --node-from $(which node)`, unzip `dist/…`, write a `lantern.json` (`port`, `gmPassword`, `backupDays: 0`), `./node/bin/node start.mjs`.
+
+## Builds and releases
+
+- `.github/workflows/build.yml`: test → server (three zips, artifact `lantern-server`) → release on `v*` tags (private release). Get links as in the core: `gh api repos/maxspencercheasepriest/Lantern-Plus/actions/runs/<id>/artifacts`.
+- The package is `Lantern-Server/{app/ (core files + npm ci for the platform), app/plus/ (addon, public, package.json), node/, start.mjs, installers}`. `start.mjs` imports `app/server.js` and `app/plus/addon/index.js`.
+- **Updates come from this private repo**, so a server needs `githubToken` in `lantern.json` (a fine-grained, read-only token for Lantern-Plus; Install asks for it). With a token, `checkForUpdate` asks the API with it and downloads the asset through the API URL. `updateRepo` defaults to `maxspencercheasepriest/Lantern-Plus`.
+- The sandbox can't push tags: Flick tags releases (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+
+## Rules
+
+- This repo is private and **all rights reserved** (no licence). Never copy its code into the core.
+- New features for logins, hosting, the marketplace, the vault or LFG go here. Anything everyone needs at the table goes in the core, behind a hook if Plus needs to change it.

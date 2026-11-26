@@ -1,0 +1,19 @@
+{
+  "name": "lantern-plus",
+  "version": "0.28.0",
+  "private": true,
+  "description": "Lantern Plus: logins, Lantern Server, the marketplace, character vault and looking for group, as an add-on to the Lantern core.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "node start-dev.js",
+    "test": "node --test test/*.test.js",
+    "build:server": "node scripts/build-server.js"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

@@ -1,0 +1,504 @@
+// Lantern Plus: the HTTP side. Logins, Your games, invites, people, the server edition's admin page,
+// bringing campaigns in, and the community features (marketplace, library, character vault, looking for group).
+// Mounted by the add-on's setup() with the core's helpers (see core/server.js, the `core` object).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { readCookie, sessionCookie } from './accounts.js';
+import { moduleSnapshot, gameFromModule, EXPORT_LIMIT } from './community.js';
+import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
+
+export function mountRoutes(core, plus) {
+  const {
+    app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
+    rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
+  } = core;
+  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION } = plus;
+  const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
+  const authJson = express.json({ limit: '64kb' });
+  // JSON only: a page on another site can't post JSON here with the cookie attached
+  const jsonOnly = (req, res, next) => (req.is('application/json') ? next() : res.status(415).json({ error: 'Send JSON' }));
+  const body = [jsonOnly, authJson];
+  // who's asking: behind a Cloudflare tunnel every request arrives from this machine, so the visitor's own
+  // address comes in a header, but only trust that header from this machine (anyone else could make it up)
+  const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+  const ipOf = (req) => {
+    const direct = req.socket.remoteAddress || '';
+    if (!LOCAL.has(direct)) return direct;
+    return req.get('cf-connecting-ip') || String(req.get('x-forwarded-for') || '').split(',')[0].trim() || direct;
+  };
+  const secure = (req) => req.secure || req.get('x-forwarded-proto') === 'https';
+  const userOf = (req) => accounts.sessionUser(readCookie(req.get('cookie')));
+  const signedIn = (req, res, next) => {
+    const u = userOf(req);
+    if (!u) return res.status(401).json({ error: 'Log in first' });
+    req.user = u;
+    next();
+  };
+  const adminOnly = [signedIn, (req, res, next) => (req.user.admin ? next() : res.status(403).json({ error: 'Admins only' }))];
+  const manager = [signedIn, (req, res, next) => (accounts.canManage(req.user.name, req.params.room) ? next() : res.status(403).json({ error: "Only this game's GM can do that" }))];
+  const startSession = (req, res, user, remember) => {
+    const { token, maxAge } = accounts.startSession(user.name, remember);
+    res.set('Set-Cookie', sessionCookie(token, { maxAge: remember ? maxAge : undefined, secure: secure(req) }));
+  };
+  const fail400 = (res, e) => res.status(400).json({ error: e.message || String(e) });
+
+  // slow down password guessing: 10 misses per address or per name, then a 10-minute wait
+  const misses = new Map();
+  const LIMIT = 10, WAIT = 10 * 60 * 1000;
+  const blocked = (keys) => keys.some((k) => { const m = misses.get(k); return m && m.n >= LIMIT && m.until > Date.now(); });
+  const missed = (keys) => {
+    for (const k of keys) {
+      const m = misses.get(k);
+      const fresh = !m || m.until < Date.now();
+      misses.set(k, { n: fresh ? 1 : m.n + 1, until: Date.now() + WAIT });
+    }
+    if (misses.size > 5000) misses.clear();
+  };
+
+  // what the "My games" page shows for one game
+  function gameSummary(id, user) {
+    const role = user.games[id];
+    const live = rooms.get(id);
+    let d = live;
+    const file = path.join(ROOMS_DIR, `${id}.json`);
+    if (!d) { try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { d = null; } }
+    let played = 0;
+    try { played = fs.statSync(file).mtimeMs; } catch { /* not saved yet */ }
+    const sheets = Array.isArray(d?.sheets) ? d.sheets : [];
+    const scenes = Array.isArray(d?.scenes) ? d.scenes : [];
+    const active = scenes.find((x) => x.id === d?.activeScene) || scenes[0];
+    return {
+      room: id, role, started: !!d, ruleset: d?.settings?.ruleset || '', scene: active?.name || '',
+      module: modules?.fromRoom(id) ? { id: modules.fromRoom(id).id, version: modules.fromRoom(id).version, visibility: modules.fromRoom(id).visibility, withdrawn: !!modules.fromRoom(id).withdrawn } : null,
+      lfg: lfg?.get(id)?.open ? lfg.requestsFor(id).filter((r) => r.status === 'pending').length : null,
+      played, sessions: new Set(Object.values(d?.played || {}).flatMap((x) => x.days || [])).size,
+      online: live ? new Set([...live.sockets].map((s) => s.data?.name)).size : 0,
+      thumb: fs.existsSync(path.join(ROOMS_DIR, `${id}.thumb.jpg`)),
+      characters: sheets.filter((s) => s.owner === user.name).map((s) => ({ id: s.id, name: str(s.data?.name, 60) || 'Unnamed', system: s.system || '' })),
+      totalSheets: role === 'gm' ? sheets.length : undefined,
+      // from the campaign page
+      title: normalPage(d?.page).title, nextSession: normalPage(d?.page).nextSession,
+      blurb: normalPage(d?.page).description.replace(/[*_#>`\[\]]/g, '').split(/\n{2,}/)[0].slice(0, 220),
+      lastWriteup: normalPage(d?.page).log.at(-1)?.title || '',
+    };
+  }
+
+  // pages: the table needs a login; the front page is "My games"
+  app.get('/', (req, res, next) => {
+    if (!req.query.room) return res.redirect('/home.html');
+    if (!userOf(req)) return res.redirect(`/home.html?next=${encodeURIComponent(req.originalUrl)}`);
+    next();
+  });
+  app.get('/invite/:code', (req, res) => res.redirect(`/home.html?invite=${encodeURIComponent(req.params.code)}`));
+
+  app.get('/api/auth/status', (req, res) => {
+    res.json({ accounts: true, setup: accounts.needsSetup, openSignup: accounts.openSignup, user: accounts.publicUser(userOf(req)), version: VERSION });
+  });
+
+  // first run: whoever knows the GM password makes the first admin account
+  app.post('/api/auth/setup', ...body, (req, res) => {
+    if (!accounts.needsSetup) return res.status(409).json({ error: 'Lantern is already set up — log in instead' });
+    const keys = [`ip:${ipOf(req)}`];
+    if (blocked(keys)) return res.status(429).json({ error: 'Too many tries — wait 10 minutes' });
+    if (!safeEqual(String(req.body?.gmPassword || ''), GM_PASSWORD)) { missed(keys); return res.status(403).json({ error: 'Wrong GM password' }); }
+    try {
+      const u = accounts.createUser(req.body?.name, req.body?.password, { admin: true });
+      startSession(req, res, u, true);
+      res.json({ user: accounts.publicUser(u) });
+    } catch (e) { fail400(res, e); }
+  });
+
+  app.post('/api/auth/login', ...body, (req, res) => {
+    const name = String(req.body?.name || '').trim().toLowerCase();
+    const keys = [`ip:${ipOf(req)}`, `name:${name}`];
+    if (blocked(keys)) return res.status(429).json({ error: 'Too many wrong passwords — wait 10 minutes and try again' });
+    const u = accounts.login(name, String(req.body?.password || ''));
+    if (!u) { missed(keys); return res.status(401).json({ error: "That name and password don't match" }); }
+    for (const k of keys) misses.delete(k);
+    startSession(req, res, u, !!req.body?.remember);
+    res.json({ user: accounts.publicUser(u) });
+  });
+
+  app.post('/api/auth/logout', jsonOnly, (req, res) => {
+    accounts.endSession(readCookie(req.get('cookie')));
+    res.set('Set-Cookie', sessionCookie('', { maxAge: 0, secure: secure(req) }));
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/invite/:code', (req, res) => {
+    const i = accounts.invite(req.params.code);
+    if (!i) return res.status(404).json({ error: 'That invite link has expired — ask your GM for a new one' });
+    res.json({ room: i.room, role: i.role, by: i.by });
+  });
+
+  // a new account: from an invite link (and join that game in one go), or from the login page when an
+  // admin has turned on "Let anyone make an account"
+  app.post('/api/auth/register', ...body, (req, res) => {
+    const keys = [`ip:${ipOf(req)}`];
+    if (blocked(keys)) return res.status(429).json({ error: 'Too many tries — wait 10 minutes' });
+    const invited = req.body?.invite ? accounts.invite(req.body.invite) : null;
+    if (req.body?.invite && !invited) { missed(keys); return res.status(403).json({ error: 'That invite link has expired — ask your GM for a new one' }); }
+    // asking to join a game listed in Looking for group makes an account even when sign-up is closed
+    const lfgRoom = !invited && typeof req.body?.lfg === 'string' && lfg?.get(req.body.lfg)?.open ? req.body.lfg : '';
+    if (!invited && !lfgRoom && !accounts.openSignup) { missed(keys); return res.status(403).json({ error: 'You need an invite link to make an account here. Ask whoever runs this Lantern' }); }
+    if (!invited) missed(keys); // a few new accounts from one place is fine; dozens isn't
+    try {
+      const u = accounts.createUser(req.body?.name, req.body?.password);
+      if (invited) accounts.redeem(u.name, req.body.invite);
+      if (lfgRoom) lfg.request(lfgRoom, u.name, req.body?.message);
+      startSession(req, res, u, !!req.body?.remember);
+      res.json({ user: accounts.publicUser(u) });
+    } catch (e) { fail400(res, e); }
+  });
+
+  app.post('/api/auth/redeem', ...body, signedIn, (req, res) => {
+    try { const i = accounts.redeem(req.user.name, req.body?.invite); res.json({ room: i.room, role: accounts.roleIn(req.user.name, i.room) }); } catch (e) { fail400(res, e); }
+  });
+
+  app.post('/api/auth/password', ...body, signedIn, (req, res) => {
+    if (!accounts.login(req.user.name, String(req.body?.current || ''))) return res.status(403).json({ error: 'Your current password is wrong' });
+    try {
+      accounts.setPassword(req.user.name, req.body?.password);
+      startSession(req, res, req.user, true); // changing it signs out every other device, but not this one
+      res.json({ ok: true });
+    } catch (e) { fail400(res, e); }
+  });
+
+  // ----- my games -----
+  app.get('/api/me/games', signedIn, (req, res) => {
+    const games = Object.keys(req.user.games).map((id) => gameSummary(id, req.user)).sort((a, b) => b.played - a.played);
+    // admins also see every other campaign on the server, and can take one over as GM
+    let others;
+    if (req.user.admin) {
+      const ids = new Set([...listCampaigns(DATA_DIR).map((c) => c.id), ...rooms.keys()]);
+      others = [...ids].filter((id) => !req.user.games[id]).map((id) => ({ ...gameSummary(id, req.user), gms: accounts.membersOf(id).filter((m) => m.role === 'gm').map((m) => m.name) }))
+        .sort((a, b) => b.played - a.played);
+    }
+    res.json({ user: accounts.publicUser(req.user), games, others });
+  });
+
+  app.get('/api/games/:room/thumb', signedIn, (req, res) => {
+    if (!accounts.roleIn(req.user.name, req.params.room) && !req.user.admin) return res.sendStatus(403);
+    if (!okRoomId(req.params.room)) return res.sendStatus(404);
+    res.sendFile(path.join(ROOMS_DIR, `${req.params.room}.thumb.jpg`), (err) => err && !res.headersSent && res.sendStatus(404));
+  });
+
+  // anyone signed in can start a game (they become its GM); a saved campaign nobody's in yet is admin-only
+  // a new game can be given a proper title ("Forest of Fear"): its address is made from it (forest-of-fear)
+  app.post('/api/games', ...body, signedIn, (req, res) => {
+    const title = str(req.body?.title, 80).trim();
+    const id = String(req.body?.room || slugOf(title)).trim().toLowerCase();
+    if (!okRoomId(id)) return res.status(400).json({ error: 'Give the game a name (letters or numbers)' });
+    if (accounts.roleIn(req.user.name, id)) return res.json({ room: id });
+    const saved = fs.existsSync(path.join(ROOMS_DIR, `${id}.json`)) || rooms.has(id);
+    // an admin can take over (or claim) an existing game by its address; a new game needs a free name
+    const takeover = req.user.admin && req.body?.room;
+    if ((accounts.roomTaken(id) || saved) && !takeover) return res.status(409).json({ error: 'There’s already a game with that name: pick another' });
+    accounts.setRole(req.user.name, id, 'gm');
+    const fromModule = typeof req.body?.module === 'string' ? req.body.module : '';
+    if (!saved && fromModule) {
+      try { startFromModule(fromModule, id, title, req.user); } catch (e) { accounts.setRole(req.user.name, id, null); return fail400(res, e); }
+    } else if (!saved) {
+      const room = getRoom(id);
+      if (title) room.page = { ...normalPage(room.page), title };
+      const rs = String(req.body?.ruleset || '');
+      if (RULESETS[rs]) {
+        room.settings.ruleset = rs;
+        for (const sc of room.scenes) if (!sc.map.image) Object.assign(sc.map, RULESETS[rs].grid);
+      }
+      save(room);
+    }
+    res.json({ room: id });
+  });
+
+  // ----- marketplace, library, character vault, looking for group (community.js) -----
+  const savedRoom = (id) => {
+    const live = rooms.get(id);
+    if (live) return JSON.parse(JSON.stringify(persisted(live)));
+    try { return JSON.parse(fs.readFileSync(path.join(ROOMS_DIR, `${id}.json`), 'utf8')); } catch { return null; }
+  };
+  const gmsOf = (room, saved) => [...new Set([...accounts.membersOf(room).filter((m) => m.role === 'gm').map((m) => m.name),
+    ...Object.entries(saved?.played || {}).filter(([, p]) => p.gm).map(([n]) => n)])];
+  const titleOf = (room, saved) => normalPage((saved || savedRoom(room))?.page).title || room;
+  function startFromModule(moduleId, id, title, user) {
+    const m = modules.get(moduleId);
+    if (!m || !modules.inLibrary(user.name, moduleId)) throw new Error('Add that module to your library first');
+    const snap = modules.snapshot(moduleId);
+    const game = gameFromModule(snap, { id, title, gm: user.name });
+    game.page = { ...normalPage(game.page), title: title || game.page.title };
+    fs.writeFileSync(path.join(ROOMS_DIR, `${id}.json`), JSON.stringify(game));
+    // the module's PDFs: shared with this game's players as the author had them
+    for (const p of m.pdfs || []) if (p.share === 'all' && library.get(p.id)) library.update(p.id, id, { share: 'all' });
+    modules.seen(user.name, moduleId);
+  }
+  const mod = (req, res) => { const m = modules.get(req.params.id); if (!m) { res.status(404).json({ error: "That module isn't here any more" }); return null; } return m; };
+  const mine = (req, m) => m.author === req.user.name || m.importedBy === req.user.name || req.user.admin;
+
+  app.get('/api/modules', signedIn, (req, res) => res.json({ modules: modules.market(req.user.name) }));
+  app.get('/api/modules/:id', signedIn, (req, res) => {
+    const d = modules.detail(req.params.id, req.user.name);
+    if (!d) return res.status(404).json({ error: "That module isn't here any more" });
+    if (d.withdrawn && !d.inLibrary && !mine(req, d)) return res.status(404).json({ error: "That module isn't offered any more" });
+    res.json({ module: { ...d, canEdit: mine(req, d), canExport: d.visibility === 'public' && (d.inLibrary || mine(req, d)) } });
+  });
+  app.get('/api/my-library', signedIn, (req, res) => res.json({ modules: modules.libraryOf(req.user.name) }));
+  app.post('/api/modules/:id/library', ...body, signedIn, (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    try {
+      if (req.body?.on === false) modules.removeFromLibrary(req.user.name, m.id); else modules.addToLibrary(req.user.name, m.id);
+      res.json({ inLibrary: modules.inLibrary(req.user.name, m.id) });
+    } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/modules/:id/seen', ...body, signedIn, (req, res) => { modules.seen(req.user.name, req.params.id); res.json({ ok: true }); });
+  app.post('/api/modules/:id/review', ...body, signedIn, (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    try {
+      if (req.body?.remove) modules.deleteReview(m.id, req.user.admin && req.body.by ? String(req.body.by) : req.user.name);
+      else modules.review(m.id, req.user.name, req.body?.stars, req.body?.text);
+      res.json({ module: modules.detail(m.id, req.user.name) });
+    } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/modules/:id/withdraw', ...body, signedIn, (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    if (!mine(req, m)) return res.status(403).json({ error: 'Only whoever published it can do that' });
+    res.json({ module: modules.withdraw(m.id, req.body?.on !== false) });
+  });
+  app.post('/api/modules/:id/takedown', ...body, ...adminOnly, (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    modules.remove(m.id);
+    log(`  ${req.user.name} took down the module "${m.title}"`);
+    res.json({ ok: true });
+  });
+  // what publishing this game would include, and its module if it's been published already
+  app.get('/api/games/:room/publish', ...manager, (req, res) => {
+    const room = req.params.room;
+    const saved = savedRoom(room);
+    if (!saved) return res.status(404).json({ error: 'Open the game once first' });
+    const snap = moduleSnapshot(saved, { gms: gmsOf(room, saved) });
+    const m = modules.fromRoom(room);
+    res.json({
+      title: titleOf(room, saved), description: normalPage(saved.page).description, ruleset: saved.settings?.ruleset || '',
+      contents: { scenes: snap.scenes.length, notes: snap.notes.length, handouts: snap.handouts.length, npcs: snap.sheets.length, tracks: snap.audio?.tracks?.length || 0 },
+      pdfs: library.docs.map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
+      module: m ? modules.card(m, req.user.name) : null,
+    });
+  });
+  app.post('/api/games/:room/publish', ...body, ...manager, (req, res) => {
+    const room = req.params.room;
+    const saved = savedRoom(room);
+    if (!saved) return res.status(404).json({ error: 'Open the game once first' });
+    const existing = modules.fromRoom(room);
+    if (existing && existing.author !== req.user.name && !req.user.admin) return res.status(403).json({ error: `${existing.author} published this game: ask them to update it` });
+    const p = req.body || {};
+    const include = {};
+    for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio']) include[k] = p.include?.[k] !== false;
+    try {
+      const snapshot = moduleSnapshot(saved, { gms: gmsOf(room, saved), include });
+      // the cover: the picture asked for, or the game's own thumbnail
+      let cover = typeof p.cover === 'string' ? p.cover : '';
+      const thumb = path.join(ROOMS_DIR, `${room}.thumb.jpg`);
+      if (!cover && fs.existsSync(thumb)) {
+        cover = `/uploads/${crypto.randomBytes(12).toString('hex')}.jpg`;
+        fs.copyFileSync(thumb, path.join(UPLOAD_DIR, path.basename(cover)));
+      }
+      const pdfs = (Array.isArray(p.pdfs) ? p.pdfs : []).map((id) => library.get(String(id))).filter(Boolean)
+        .map((d) => ({ id: d.id, title: d.title, share: d.share?.[room] === 'all' ? 'all' : 'none' }));
+      const m = modules.publish({
+        room, author: existing?.author || req.user.name, title: p.title, description: p.description, ruleset: saved.settings?.ruleset || '',
+        visibility: p.visibility, shareOk: !!p.shareOk, cover, pdfs, snapshot,
+      });
+      log(`  ${req.user.name} published "${m.title}" (version ${m.version}, ${m.visibility})`);
+      res.json({ module: modules.card(m, req.user.name) });
+    } catch (e) { fail400(res, e); }
+  });
+  // export: a .lantern file to give to another Lantern server
+  app.get('/api/modules/:id/export', signedIn, async (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    if (m.visibility !== 'public') return res.status(403).json({ error: 'Private modules stay on this server' });
+    if (!modules.inLibrary(req.user.name, m.id) && !mine(req, m)) return res.status(403).json({ error: 'Add it to your library first' });
+    const tmpDir = path.join(DATA_DIR, 'tmp');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const out = path.join(tmpDir, `export-${m.id}-${Date.now()}.lantern`);
+    try {
+      await modules.exportTo(m.id, out);
+      const name = `${m.title.replace(/[^\w ().,'-]+/g, '').trim().slice(0, 60) || 'module'}.lantern`;
+      res.download(out, name, () => fs.rm(out, { force: true }, () => {}));
+    } catch (e) { fs.rm(out, { force: true }, () => {}); fail400(res, e); }
+  });
+  const moduleUpload = multer({ dest: path.join(DATA_DIR, 'tmp'), limits: { fileSize: EXPORT_LIMIT + 64 * 1024 * 1024, files: 1 } });
+  app.post('/api/modules/import', (req, res, next) => (req.get('content-type') || '').startsWith('multipart/') ? next() : res.status(415).json({ error: 'Send a file' }),
+    signedIn, moduleUpload.single('file'), async (req, res) => {
+      if (!req.file) return res.status(400).json({ error: 'Choose a .lantern file' });
+      try {
+        const r = await modules.importFrom(req.file.path, { user: req.user.name });
+        sendLibraryAll();
+        log(`  ${req.user.name} brought in the module "${r.module.title}"`);
+        res.json({ module: modules.card(r.module, req.user.name), uploads: r.uploads, pdfs: r.pdfs });
+      } catch (e) { fail400(res, e); } finally { fs.rm(req.file.path, { force: true }, () => {}); }
+    });
+
+  // ----- character vault -----
+  app.get('/api/vault', signedIn, (req, res) => res.json({ characters: vault.list(req.user.name).map(({ data, ...c }) => ({ ...c, portrait: typeof data?.portrait === 'string' && /^\/uploads\//.test(data.portrait) ? data.portrait : '' })) }));
+  app.post('/api/vault/:id/delete', ...body, signedIn, (req, res) => res.json({ ok: vault.remove(req.user.name, req.params.id) }));
+  app.post('/api/vault/:id/rename', ...body, signedIn, (req, res) => { try { res.json({ character: vault.rename(req.user.name, req.params.id, req.body?.name) }); } catch (e) { fail400(res, e); } });
+
+  // ----- looking for group: listings anyone can see, requests from people with accounts -----
+  const listingCard = (l, who = null) => {
+    const saved = savedRoom(l.room);
+    if (!saved) return null;
+    const page = normalPage(saved.page);
+    const players = accounts.membersOf(l.room).filter((m) => m.role === 'player').length;
+    const mine = who ? lfg.requestsFor(l.room).find((r) => r.name === who.name && r.status !== 'withdrawn') : null;
+    return {
+      room: l.room, title: page.title || l.room, ruleset: saved.settings?.ruleset || '', blurb: l.blurb || page.description.slice(0, 2000),
+      schedule: l.schedule, howWePlay: l.howWePlay, seats: l.seats, seatsLeft: Math.max(0, l.seats - players), newPlayers: l.newPlayers,
+      gm: l.gm, nextSession: page.nextSession, updated: l.updated, thumb: fs.existsSync(path.join(ROOMS_DIR, `${l.room}.thumb.jpg`)),
+      ...(who ? { member: !!accounts.roleIn(who.name, l.room), request: mine ? { id: mine.id, status: mine.status, at: mine.at } : null } : {}),
+    };
+  };
+  app.get('/api/lfg', (req, res) => {
+    const who = userOf(req);
+    res.json({ listings: lfg.open().map((l) => listingCard(l, who)).filter(Boolean).sort((a, b) => b.updated - a.updated), signedIn: !!who, openSignup: accounts.openSignup });
+  });
+  app.get('/api/lfg/:room/thumb', (req, res) => {
+    if (!lfg.get(req.params.room)?.open) return res.status(404).end();
+    const f = path.join(ROOMS_DIR, `${req.params.room}.thumb.jpg`);
+    if (!fs.existsSync(f)) return res.status(404).end();
+    res.set('Cache-Control', 'public, max-age=300').sendFile(f);
+  });
+  app.post('/api/lfg/:room/request', ...body, signedIn, (req, res) => {
+    if (accounts.roleIn(req.user.name, req.params.room)) return res.status(400).json({ error: "You're already in that game" });
+    try { const r = lfg.request(req.params.room, req.user.name, req.body?.message); res.json({ request: { id: r.id, status: r.status } }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/lfg/requests/:id/withdraw', ...body, signedIn, (req, res) => {
+    const r = lfg.getRequest(req.params.id);
+    if (!r || r.name !== req.user.name) return res.status(404).json({ error: 'No such request' });
+    lfg.decide(r.id, 'withdrawn');
+    res.json({ ok: true });
+  });
+  app.get('/api/games/:room/lfg', ...manager, (req, res) => {
+    const room = req.params.room;
+    const saved = savedRoom(room);
+    res.json({ listing: lfg.get(room), defaults: { blurb: normalPage(saved?.page).description.slice(0, 2000) }, requests: lfg.requestsFor(room).filter((r) => r.status !== 'withdrawn') });
+  });
+  app.post('/api/games/:room/lfg', ...body, ...manager, (req, res) => {
+    const room = req.params.room;
+    if (!savedRoom(room)) return res.status(404).json({ error: 'Open the game once first' });
+    const l = lfg.set(room, req.body || {}, lfg.get(room)?.gm || req.user.name);
+    const live = rooms.get(room);
+    if (live) { live.page = { ...normalPage(live.page), lookingForPlayers: l.open }; sendPage(live); save(live); }
+    res.json({ listing: l });
+  });
+  app.post('/api/games/:room/lfg/requests/:id', ...body, ...manager, (req, res) => {
+    const r = lfg.getRequest(req.params.id);
+    if (!r || r.room !== req.params.room) return res.status(404).json({ error: 'No such request' });
+    try {
+      lfg.decide(r.id, req.body?.accept ? 'accepted' : 'declined');
+      if (req.body?.accept) accounts.setRole(r.name, r.room, 'player');
+      res.json({ requests: lfg.requestsFor(r.room).filter((x) => x.status !== 'withdrawn') });
+    } catch (e) { fail400(res, e); }
+  });
+
+  // ----- bring campaigns in: a .zip of the desktop app's campaigns folder (rooms/, uploads/, library/) -----
+  const bringIn = multer({ dest: path.join(DATA_DIR, 'tmp'), limits: { fileSize: 8 * 1024 * 1024 * 1024, files: 1 } });
+  app.post('/api/admin/bring-in', (req, res, next) => (req.get('content-type') || '').startsWith('multipart/') ? next() : res.status(415).json({ error: 'Send a file' }),
+    signedIn, (req, res, next) => (req.user.admin ? next() : res.status(403).json({ error: 'Admins only' })), bringIn.single('file'), async (req, res) => {
+      if (!req.file) return res.status(400).json({ error: 'Choose the .zip of your campaigns folder' });
+      try {
+        const r = await importCampaignsZip(req.file.path, { dataDir: DATA_DIR, taken: (id) => rooms.has(id) || accounts.roomTaken(id) || fs.existsSync(path.join(ROOMS_DIR, `${id}.json`)), library, log });
+        for (const c of r.campaigns) accounts.setRole(req.user.name, c.id, 'gm');
+        sendLibraryAll();
+        res.json(r);
+      } catch (e) { fail400(res, e); } finally { fs.rm(req.file.path, { force: true }, () => {}); }
+    });
+
+  app.get('/api/games/:room', ...manager, (req, res) => {
+    res.json({ members: accounts.membersOf(req.params.room), invites: accounts.invitesFor(req.params.room) });
+  });
+
+  app.post('/api/games/:room/invites', ...body, ...manager, (req, res) => {
+    try { res.json(accounts.createInvite(req.params.room, req.body?.role === 'gm' ? 'gm' : 'player', req.user.name)); } catch (e) { fail400(res, e); }
+  });
+
+  app.post('/api/games/:room/invites/:code/revoke', jsonOnly, ...manager, (req, res) => {
+    if (accounts.invite(req.params.code)?.room === req.params.room) accounts.revokeInvite(req.params.code);
+    res.json({ ok: true });
+  });
+
+  // add someone who already has an account, change their role, or take them out of the game (role: null)
+  app.post('/api/games/:room/members', ...body, ...manager, (req, res) => {
+    const role = req.body?.role ?? null;
+    try {
+      if (!accounts.user(req.body?.name)) throw new Error('No one has that name — send them an invite link instead');
+      accounts.setRole(req.body.name, req.params.room, role);
+      res.json({ members: accounts.membersOf(req.params.room) });
+    } catch (e) { fail400(res, e); }
+  });
+
+  // ----- admin: the server edition's own page (version, updates, backups) -----
+  const SE = opts.serverEdition;
+  // write any campaign that's waiting to be saved, then exit: the service starts us again
+  const flushAndExit = (code) => {
+    for (const room of rooms.values()) {
+      if (!room.saveTimer) continue;
+      clearTimeout(room.saveTimer);
+      try { fs.writeFileSync(path.join(ROOMS_DIR, `${room.id}.json`), JSON.stringify(persisted(room))); } catch { /* keep going */ }
+    }
+    process.exit(code);
+  };
+  if (SE) {
+    let lastCheck = null, updating = null;
+    const started = Date.now();
+    app.get('/api/admin/server', ...adminOnly, (req, res) => {
+      res.json({ version: PLUS_VERSION, core: VERSION, platform: SE.platform, started, dataDir: DATA_DIR, backups: listBackups(DATA_DIR).slice(0, 14), lastCheck, updating, tunnel: quickTunnel ? quickTunnel.state : null });
+    });
+    app.post('/api/admin/server/check', jsonOnly, ...adminOnly, async (req, res) => {
+      try { lastCheck = { at: Date.now(), ...(await checkForUpdate({ repo: SE.repo, current: PLUS_VERSION, platform: SE.platform, token: SE.token })) }; res.json(lastCheck); } catch (e) { fail400(res, e); }
+    });
+    app.post('/api/admin/server/update', jsonOnly, ...adminOnly, async (req, res) => {
+      if (updating) return res.status(409).json({ error: 'Already updating' });
+      try {
+        const check = lastCheck?.newer && lastCheck.url ? lastCheck : await checkForUpdate({ repo: SE.repo, current: PLUS_VERSION, platform: SE.platform, token: SE.token });
+        if (!check.newer || !check.url) return res.status(400).json({ error: check.message || `You're on the latest version (${PLUS_VERSION})` });
+        updating = { version: check.latest, at: Date.now() };
+        log(`  Downloading Lantern ${check.latest}…`);
+        // back up first, then download; the service restarts us and start.mjs swaps the new version in
+        backupNow(DATA_DIR, { keep: SE.backupDays ?? 14 });
+        const got = await downloadUpdate({ url: check.url, root: SE.root, token: SE.token });
+        res.json({ ok: true, version: got.version, restarting: true });
+        log(`  Restarting into ${got.version}…`);
+        setTimeout(() => flushAndExit(3), 800).unref?.();
+      } catch (e) { updating = null; fail400(res, e); }
+    });
+    app.post('/api/admin/server/backup', jsonOnly, ...adminOnly, (req, res) => {
+      try { const r = backupNow(DATA_DIR, { keep: SE.backupDays ?? 14 }); res.json({ ok: true, files: r.files, backups: listBackups(DATA_DIR).slice(0, 14) }); } catch (e) { fail400(res, e); }
+    });
+    app.post('/api/admin/server/restart', jsonOnly, ...adminOnly, (req, res) => {
+      res.json({ ok: true });
+      setTimeout(() => flushAndExit(3), 500).unref?.();
+    });
+  }
+
+  // ----- admin -----
+  app.get('/api/admin/users', ...adminOnly, (req, res) => {
+    res.json({ users: accounts.listUsers(), campaigns: listCampaigns(DATA_DIR).map((c) => c.id), openSignup: accounts.openSignup });
+  });
+  app.post('/api/admin/settings', ...body, ...adminOnly, (req, res) => {
+    if ('openSignup' in (req.body || {})) accounts.setOpenSignup(!!req.body.openSignup);
+    res.json({ openSignup: accounts.openSignup });
+  });
+  app.post('/api/admin/users', ...body, ...adminOnly, (req, res) => {
+    try { const u = accounts.createUser(req.body?.name, req.body?.password, { admin: !!req.body?.admin }); res.json({ user: accounts.publicUser(u) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/admin/users/:name/password', ...body, ...adminOnly, (req, res) => {
+    try { accounts.setPassword(req.params.name, req.body?.password); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/admin/users/:name/admin', ...body, ...adminOnly, (req, res) => {
+    try { accounts.setAdmin(req.params.name, !!req.body?.admin); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/admin/users/:name/delete', jsonOnly, ...adminOnly, (req, res) => {
+    if (req.params.name.toLowerCase() === req.user.name.toLowerCase()) return res.status(400).json({ error: "You can't delete yourself" });
+    try { accounts.deleteUser(req.params.name); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+}

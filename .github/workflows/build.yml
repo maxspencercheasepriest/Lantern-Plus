@@ -1,0 +1,63 @@
+# Lantern Plus: test the add-on against its pinned core (core/, a git submodule), build the Lantern Server
+# packages, and on a v* tag publish them as a (private) release that the servers' Update button finds.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: core
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  server:
+    # a zip per platform with its own Node, the service set-up and the updater (scripts/build-server.js)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/build-server.js windows-x64
+      - run: node scripts/build-server.js linux-x64
+      - run: node scripts/build-server.js linux-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lantern-server
+          path: dist/Lantern-Server-*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [server]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: packages, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Lantern Server ${{ github.ref_name }}
+          files: packages/*
+          body: |
+            Lantern Server ${{ github.ref_name }}: the Lantern core with Lantern Plus (logins, Your games, the marketplace, character vault and looking for group).
+
+            | | |
+            |---|---|
+            | Windows | `Lantern-Server-*-windows-x64.zip` |
+            | Linux PC | `Lantern-Server-*-linux-x64.zip` |
+            | Raspberry Pi / ARM Linux | `Lantern-Server-*-linux-arm64.zip` |
+
+            Servers already installed update themselves from People → This server → Check for updates (they need the GitHub token from Install).
