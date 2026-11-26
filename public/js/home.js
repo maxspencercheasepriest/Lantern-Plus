@@ -441,9 +441,13 @@ $('#btn-admin').onclick = async () => { $('#admin-error').textContent = ''; awai
 
 // ---------- admin: the server itself (Lantern Server only): version, updates, backups ----------
 let serverInfo = null;
+let tunnelPoll = null;
 async function renderServer(note = '') {
   const box = $('#server-info');
   try { serverInfo = await api('/api/admin/server'); } catch { $('#server-section').hidden = true; return; } // not the server edition
+  clearTimeout(tunnelPoll);
+  // still waiting for a temporary address: look again in a bit, while the admin window is open
+  if (serverInfo.tunnel && !serverInfo.tunnel.url) tunnelPoll = setTimeout(() => { if ($('#dlg-admin').open) renderServer(note); }, 10000);
   $('#server-section').hidden = false;
   const s = serverInfo, c = s.lastCheck;
   const up = Math.round((Date.now() - s.started) / 3600e3);
@@ -452,7 +456,10 @@ async function renderServer(note = '') {
     ${s.tunnel ? `<div class="tunnel-box">${s.tunnel.url
       ? `<p>Temporary address: <a href="${esc(s.tunnel.url)}" target="_blank" rel="noopener"><b>${esc(s.tunnel.url)}</b></a> <button class="btn ghost small-btn" id="srv-copy">Copy</button></p>
          <p class="muted small">It changes whenever the server restarts (an update, a reboot). ${location.origin === s.tunnel.url ? 'You’re on it now, so invite links you make will use it.' : '<b>Open Lantern at that address before making invite links</b>, so the links use it.'} When you have your own domain, run Install.cmd again and paste the Cloudflare tunnel token.</p>`
-      : `<p class="muted small">Getting a temporary address from Cloudflare…${s.tunnel.error ? ` (${esc(s.tunnel.error)})` : ''}</p>`}</div>` : ''}
+      : s.tunnel.error
+        ? `<p><b>No temporary address yet.</b> ${esc(s.tunnel.error)}</p>
+           <p class="muted small">Tried ${s.tunnel.tries} time${s.tunnel.tries === 1 ? '' : 's'}${s.tunnel.retryAt ? `; trying again ${s.tunnel.retryAt - Date.now() < 5000 ? 'now' : `in about ${Math.ceil((s.tunnel.retryAt - Date.now()) / 1000)} seconds`}` : ''}. This page updates by itself. Your own domain (run Install.cmd again and paste a Cloudflare tunnel token) doesn't depend on this service.</p>`
+        : `<p class="muted small">Getting a temporary address from Cloudflare…</p>`}</div>` : ''}
     <p class="muted small">Campaigns are kept in <code>${esc(s.dataDir)}</code></p>
     <div class="row-btns">
       <button class="btn" id="srv-check">Check for updates</button>

@@ -202,15 +202,27 @@ function adoptLibrary(tmp, library) {
 }
 
 // ---------- a temporary address (Cloudflare quick tunnel) until there's a domain ----------
+/** cloudflared's complaints, in words a GM can act on (the core's explain() misses Go's timeout messages). */
+export function tunnelTrouble(msg = '') {
+  if (/deadline exceeded|Client\.Timeout|awaiting headers|timed? ?out|TLS handshake/i.test(msg)) {
+    return "Cloudflare's free temporary-address service didn't answer in time. It's sometimes slow or down for a while; this server keeps trying by itself. If it never works, check a firewall, VPN or antivirus isn't blocking cloudflared.";
+  }
+  if (/forcibly closed|connection reset|EOF/i.test(msg)) {
+    return "The connection to Cloudflare was cut off. This server keeps trying by itself; if it never works, check a firewall, VPN or antivirus isn't blocking cloudflared.";
+  }
+  if (/unmarshal|invalid character/i.test(msg)) return "Cloudflare's temporary-address service sent back nonsense (it's having a bad moment). This server keeps trying by itself.";
+  return msg;
+}
+
 /**
  * Keep a quick tunnel running: a random https://….trycloudflare.com address that changes whenever it restarts.
  * The current address is in state.url, and in <dataDir>/temporary-address.txt for the installer to show.
  */
 export function keepQuickTunnel({ port, dataDir, log = () => {}, tunnel = null }) {
-  const state = { url: null, since: null, error: null };
+  const state = { url: null, since: null, error: null, tries: 0, retryAt: null };
   const file = path.join(dataDir, 'temporary-address.txt');
   let stopped = false, current = null, timer = null;
-  const again = (ms) => { if (!stopped) { timer = setTimeout(run, ms); timer.unref?.(); } };
+  const again = (ms) => { if (!stopped) { state.retryAt = Date.now() + ms; timer = setTimeout(run, ms); timer.unref?.(); } };
   async function run() {
     try {
       // tunnel: the core's tunnel.js, or a function that loads it (Lantern Plus), or a stand-in for the tests
@@ -220,14 +232,15 @@ export function keepQuickTunnel({ port, dataDir, log = () => {}, tunnel = null }
       if (!bin) { log('  Downloading Cloudflare\'s tunnel program (first time only)…'); bin = await t.downloadCloudflared(binDir); }
       current = await t.startTunnel(bin, port);
       if (stopped) return current.stop();
-      Object.assign(state, { url: current.url, since: Date.now(), error: null });
+      Object.assign(state, { url: current.url, since: Date.now(), error: null, tries: 0, retryAt: null });
       fs.writeFileSync(file, `${current.url}\n`);
       log(`\n  Temporary address: ${current.url}\n  (it changes when the server restarts; send players the new one)\n`);
       current.onExit(() => { state.url = null; if (!stopped) { log('  The temporary address stopped. Getting a new one…'); again(5000); } });
     } catch (e) {
-      state.error = e.message;
+      state.error = tunnelTrouble(e.message);
+      state.tries++;
       log(`  Couldn't get a temporary address: ${e.message}`);
-      again(60000);
+      again(state.tries < 3 ? 20000 : 60000); // a couple of quick retries, then once a minute
     }
   }
   run();

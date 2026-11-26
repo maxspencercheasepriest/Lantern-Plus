@@ -112,3 +112,25 @@ test('a temporary address until there’s a domain: kept running, written down, 
     assert.ok(!fs.existsSync(path.join(d, 'temporary-address.txt')));
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('a temporary address that Cloudflare won\'t give says why, and keeps trying', async () => {
+  const d = tmp();
+  try {
+    let n = 0;
+    const fake = {
+      findCloudflared: () => '/bin/cloudflared',
+      downloadCloudflared: async () => '/bin/cloudflared',
+      startTunnel: async () => {
+        if (++n === 1) throw new Error('The tunnel stopped: failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": context deadline exceeded (Client.Timeout exceeded while awaiting headers)');
+        return { url: 'https://random-ok.trycloudflare.com', stop() {}, onExit() {} };
+      },
+    };
+    const qt = keepQuickTunnel({ port: 3000, dataDir: d, tunnel: fake });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(qt.state.url, null);
+    assert.match(qt.state.error, /didn't answer in time/);
+    assert.equal(qt.state.tries, 1);
+    assert.ok(qt.state.retryAt > Date.now() && qt.state.retryAt <= Date.now() + 20000, 'a quick retry first');
+    qt.stop();
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
