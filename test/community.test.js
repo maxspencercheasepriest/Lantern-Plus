@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { moduleSnapshot, gameFromModule, assetsOf, Modules, Vault, Lfg } from '../addon/community.js';
+import { moduleSnapshot, gameFromModule, assetsOf, Modules, Vault, Lfg, readLantern, writeLantern } from '../addon/community.js';
+import * as zipLib from 'fflate';
 
 const played = {
   id: 'masks',
@@ -123,27 +124,39 @@ test('export and import: a .lantern file carries the module, its pictures and mu
     assert.ok(mb.inLibrary('Dave', m.id));
     assert.deepEqual(mb.snapshot(m.id).sheets.map((s) => s.data.name), ['Cultist', 'Mr Mukunga']);
     mb.review(m.id, 'Flick', 5); // on another server, the original author can review the imported copy… it's a different copy
+    // its own file type: not a zip, so browsers and Finder leave it alone
+    assert.equal(fs.readFileSync(file).subarray(0, 8).toString(), 'LANTERN1');
+    assert.throws(() => zipLib.unzipSync(fs.readFileSync(file)), 'zip programs don’t see a zip');
     // a file marked private (made for one server) stays private, so it can't be exported again
-    const zipped = (await import('fflate')).unzipSync(fs.readFileSync(file));
-    const head = JSON.parse(new TextDecoder().decode(zipped['lantern-module.json']));
+    const unpacked = path.join(a, 'unpacked');
+    fs.mkdirSync(path.join(unpacked, 'uploads'), { recursive: true });
+    const parts = [];
+    const { head } = await readLantern(file, (name) => { parts.push(name); return path.join(unpacked, name); });
+    assert.deepEqual(parts.sort(), ['uploads/aaaaaaaaaaaaaaaaaaaaaaaa.png', 'uploads/bbbbbbbbbbbbbbbbbbbbbbbb.mp3']);
     head.meta.visibility = 'private';
-    zipped['lantern-module.json'] = new TextEncoder().encode(JSON.stringify(head));
     const privFile = path.join(a, 'private.lantern');
-    fs.writeFileSync(privFile, (await import('fflate')).zipSync(zipped));
+    await writeLantern(privFile, head, parts.map((name) => ({ name, file: path.join(unpacked, name) })));
     const rp = await mb.importFrom(privFile, { user: 'Dave' });
     assert.equal(rp.module.visibility, 'private');
     await assert.rejects(mb.exportTo(rp.module.id, path.join(b, 'again.lantern')), /Only public/);
-    // zipped again with a folder at the top (a Mac that unpacked it): still fine
-    const nested = {};
-    for (const [k, v] of Object.entries(zipped)) nested[`Gallows Hill/${k}`] = v;
-    nested['__MACOSX/Gallows Hill/._lantern-module.json'] = new Uint8Array([0, 5]);
+    // older .lantern files were zips, and a Mac that unpacked one and zipped the folder again puts it one
+    // folder down: both still import
+    const entries = { 'Gallows Hill/lantern-module.json': new TextEncoder().encode(JSON.stringify(head)), '__MACOSX/Gallows Hill/._x': new Uint8Array([0]) };
+    for (const n of parts) entries[`Gallows Hill/${n}`] = fs.readFileSync(path.join(unpacked, n));
     const nestedFile = path.join(a, 'Archive.zip');
-    fs.writeFileSync(nestedFile, (await import('fflate')).zipSync(nested));
+    fs.writeFileSync(nestedFile, zipLib.zipSync(entries));
     const rn = await mb.importFrom(nestedFile, { user: 'Dave' });
-    assert.equal(rn.module.title, 'The Haunting of Gallows Hill');
+    assert.deepEqual([rn.module.title, rn.module.visibility], ['The Haunting of Gallows Hill', 'private']);
+    // …or several folders down, stored rather than compressed, with Mac junk next to it
+    const deep = { '__MACOSX/Downloads/Gallows Hill/._lantern-module.json': new Uint8Array([0, 1]) };
+    for (const [k, v] of Object.entries(entries)) if (!k.startsWith('__MACOSX')) deep[`Downloads/${k}`] = [v, { level: 0 }];
+    const deepFile = path.join(a, 'Downloads.zip');
+    fs.writeFileSync(deepFile, zipLib.zipSync(deep));
+    const rd = await mb.importFrom(deepFile, { user: 'Dave' });
+    assert.equal(rd.module.title, 'The Haunting of Gallows Hill');
     const junk = path.join(b, 'junk.lantern');
     fs.writeFileSync(junk, 'not a zip');
-    await assert.rejects(mb.importFrom(junk, { user: 'Dave' }), /couldn't be unpacked|isn't a Lantern module/);
+    await assert.rejects(mb.importFrom(junk, { user: 'Dave' }), /couldn't be unpacked|couldn't be read|isn't a Lantern module/);
   } finally { for (const d of [a, b]) fs.rmSync(d, { recursive: true, force: true }); }
 });
 

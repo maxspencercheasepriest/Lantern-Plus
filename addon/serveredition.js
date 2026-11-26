@@ -223,6 +223,8 @@ export function keepQuickTunnel({ port, dataDir, log = () => {}, tunnel = null }
   const file = path.join(dataDir, 'temporary-address.txt');
   let stopped = false, current = null, timer = null;
   const again = (ms) => { if (!stopped) { state.retryAt = Date.now() + ms; timer = setTimeout(run, ms); timer.unref?.(); } };
+  // an address left over from before a restart is dead: don't let anyone send it to players
+  try { fs.rmSync(file, { force: true }); } catch { /* not there */ }
   async function run() {
     try {
       // tunnel: the core's tunnel.js, or a function that loads it (Lantern Plus), or a stand-in for the tests
@@ -235,7 +237,7 @@ export function keepQuickTunnel({ port, dataDir, log = () => {}, tunnel = null }
       Object.assign(state, { url: current.url, since: Date.now(), error: null, tries: 0, retryAt: null });
       fs.writeFileSync(file, `${current.url}\n`);
       log(`\n  Temporary address: ${current.url}\n  (it changes when the server restarts; send players the new one)\n`);
-      current.onExit(() => { state.url = null; if (!stopped) { log('  The temporary address stopped. Getting a new one…'); again(5000); } });
+      current.onExit(() => { state.url = null; try { fs.rmSync(file, { force: true }); } catch { /* gone */ } if (!stopped) { log('  The temporary address stopped. Getting a new one…'); again(5000); } });
     } catch (e) {
       state.error = tunnelTrouble(e.message);
       state.tries++;

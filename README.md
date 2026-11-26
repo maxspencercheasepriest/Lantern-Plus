@@ -68,7 +68,7 @@ Lantern Server has a **Marketplace** of campaigns and scenarios published by the
 - **Adding and starting:** press **Add to library**, then **Start a game** (or pick it in **Create new game**). You get a fresh copy with you as its GM.
 - **Updates:** publishing again makes a new version. Anyone with it in their library sees **Updated**; games already started from it stay as they were.
 - **Reviews:** one review per person, 1 to 5 stars with a few words. You can't review your own.
-- **Export and import:** a public module exports as one `.lantern` file (up to 2 GB) with its pictures, music and PDFs. **Import a .lantern file** on another Lantern Server puts it in that marketplace and your library.
+- **Export and import:** a public module exports as one `.lantern` file (up to 2 GB) with its pictures, music and PDFs. **Import a .lantern file** on another Lantern Server puts it in that marketplace and your library. A `.lantern` file is Lantern's own format (not a zip), so browsers like Safari leave it alone; older zip-style `.lantern` files, and a module folder someone zipped up again, still import.
 - **Withdraw** takes it out of the marketplace (anyone who added it keeps it). Admins can **Take down** anything, which also removes it from everyone's library.
 
 ### Character vault

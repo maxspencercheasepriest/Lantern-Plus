@@ -31,6 +31,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - Temporary address (0.28.3): on 26 Nov 2026 Flick's server showed cloudflared timing out on `api.trycloudflare.com` (Cloudflare's side or his network, not Lantern). `tunnelTrouble()` in serveredition.js turns such errors into plain words (the core's `explain()` misses Go's timeout messages); retries are 20 s twice, then every minute; `state.tries`/`retryAt` show on the admin page, which re-checks every 10 s while the address is missing.
 - The sandbox can't push tags: Flick tags releases (`git tag vX.Y.Z && git push origin vX.Y.Z`).
 
+- **The `.lantern` format** (since 0.28.3, `community.js` `writeLantern`/`readLantern`): the 8 bytes `LANTERN1`, then records of kind (1 byte: `H` the module as gzipped JSON `{format:1, meta, snapshot, docs}`, `F` a file, `E` the end), name length (uint16BE), name, size (uint64BE), data. It isn't a zip on purpose: Safari unpacked zip-style `.lantern` downloads into folders. Exports are served as `application/x-lantern-module`. `importFrom` still reads zips (`importZip`, via the zip's central directory in `zipEntries`/`zipRead`, zip64 included), with the module any number of folders down and `__MACOSX`/dotfiles ignored.
+- The temporary address file (`data/temporary-address.txt`) is deleted when the tunnel starts or stops, so an old address never survives a restart (0.28.3).
 - A `.lantern` file whose `meta.visibility` is `private` imports as private (it can't be exported again). Flick's Masks of Nyarlathotep module was made that way in the sandbox from his own copies (book, Keeper booklet, Companion handouts, a maps zip) and handed to him: never commit it or anything from it.
 
 ## Rules
