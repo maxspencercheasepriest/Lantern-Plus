@@ -30,7 +30,8 @@ Say ''
 
 # ---------- uninstall ----------
 if ($Uninstall) {
-  if (Test-Path $Service) { & $Service stop 2>$null | Out-Null; & $Service uninstall 2>$null | Out-Null }
+  $ErrorActionPreference = 'Continue'
+  if (Test-Path $Service) { & $Service stop 2>&1 | Out-Null; & $Service uninstall 2>&1 | Out-Null }
   Remove-NetFirewallRule -DisplayName 'Lantern Server' -ErrorAction SilentlyContinue
   Say 'Lantern Server is stopped and removed. Your campaigns are still in the data folder:' Green
   Say "  $(Join-Path $Root 'data')"
@@ -93,6 +94,11 @@ Say 'With your own domain on Cloudflare (e.g. lanternrpg.party): Zero Trust > Ne
 Say 'Cloudflared, name it "lantern", copy the long token (the jumble after "service install"), and under'
 Say "Public hostname add your domain with Service: HTTP and URL: localhost:$($cfg.port)."
 $token = Ask 'Paste the tunnel token (or press Enter if you have no domain yet)' ''
+if ($token -match '^(github_pat_|ghp_)') {
+  # that's the GitHub key for updates, not a Cloudflare tunnel token: keep it for the Updates question
+  Say 'That looks like the GitHub token for updates, not a Cloudflare one: keeping it for updates.' Yellow
+  $cfg.githubToken = $token.Trim(); $token = ''
+}
 if ($token) {
   $token = ($token -split '\s+')[-1]   # in case the whole "cloudflared service install <token>" line was pasted
   $cfDir = Join-Path $Root 'cloudflared'
@@ -103,8 +109,10 @@ if ($token) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile $cf -UseBasicParsing
   }
-  & $cf service uninstall 2>$null | Out-Null
-  & $cf service install $token
+  $ErrorActionPreference = 'Continue'   # cloudflared logs to stderr: that's not a failure
+  & $cf service uninstall 2>&1 | Out-Null
+  & $cf service install $token 2>&1 | Out-Null
+  $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE -eq 0) { Say 'Your own address is connected: it starts with Windows. Give it a minute, then open it.' Green; $cfg.quickTunnel = $false }
   else { Say 'Cloudflare didn''t accept that token. Check it and run Install.cmd again (your other settings are kept).' Red }
 } elseif (-not (Get-Service -Name 'Cloudflared' -ErrorAction SilentlyContinue)) {
@@ -134,9 +142,11 @@ Say ''
 Say 'Installing the Lantern Server service...'
 $addrFile = Join-Path (Join-Path $Root 'data') 'temporary-address.txt'
 Remove-Item $addrFile -ErrorAction SilentlyContinue
-if ($ours) { & $Service stop 2>$null | Out-Null; Start-Sleep 2; & $Service uninstall | Out-Null; Start-Sleep 1 }
-& $Service install | Out-Null
-& $Service start | Out-Null
+$ErrorActionPreference = 'Continue'
+if ($ours) { & $Service stop 2>&1 | Out-Null; Start-Sleep 2; & $Service uninstall 2>&1 | Out-Null; Start-Sleep 1 }
+& $Service install 2>&1 | Out-Null
+& $Service start 2>&1 | Out-Null
+$ErrorActionPreference = 'Stop'
 
 # ---------- firewall: players on your home network ----------
 Remove-NetFirewallRule -DisplayName 'Lantern Server' -ErrorAction SilentlyContinue
