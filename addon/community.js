@@ -300,8 +300,10 @@ export class Modules {
       uz.register(UnzipInflate);
       uz.onfile = (f) => {
         if (/(^|\/)(__MACOSX|\.)/.test(f.name)) return;
+        // a Mac that unzipped the file and zipped the folder back up puts everything one folder down: allow that
+        const name = f.name.replace(/^[^/]+\/(?=(lantern-module\.json|uploads\/|pdfs\/))/, '');
         let dest = null;
-        if (f.name === 'lantern-module.json') {
+        if (name === 'lantern-module.json') {
           const parts = [];
           let size = 0;
           f.ondata = (err, chunk, final) => {
@@ -313,12 +315,12 @@ export class Modules {
           };
           return f.start();
         }
-        let m = /^uploads\/([\w-]{8,64}\.[a-z0-9]{2,5})$/i.exec(f.name);
+        let m = /^uploads\/([\w-]{8,64}\.[a-z0-9]{2,5})$/i.exec(name);
         if (m) {
           dest = path.join(this.uploadsDir, m[1]);
           if (fs.existsSync(dest)) return;
           added.uploads++;
-        } else if ((m = /^pdfs\/([a-f0-9]{8,32})\.pdf$/.exec(f.name)) && this.library) {
+        } else if ((m = /^pdfs\/([a-f0-9]{8,32})\.pdf$/.exec(name)) && this.library) {
           dest = path.join(tmp, `${m[1]}.pdf`);
           pending.push(m[1]);
         } else return;

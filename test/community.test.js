@@ -133,6 +133,14 @@ test('export and import: a .lantern file carries the module, its pictures and mu
     const rp = await mb.importFrom(privFile, { user: 'Dave' });
     assert.equal(rp.module.visibility, 'private');
     await assert.rejects(mb.exportTo(rp.module.id, path.join(b, 'again.lantern')), /Only public/);
+    // zipped again with a folder at the top (a Mac that unpacked it): still fine
+    const nested = {};
+    for (const [k, v] of Object.entries(zipped)) nested[`Gallows Hill/${k}`] = v;
+    nested['__MACOSX/Gallows Hill/._lantern-module.json'] = new Uint8Array([0, 5]);
+    const nestedFile = path.join(a, 'Archive.zip');
+    fs.writeFileSync(nestedFile, (await import('fflate')).zipSync(nested));
+    const rn = await mb.importFrom(nestedFile, { user: 'Dave' });
+    assert.equal(rn.module.title, 'The Haunting of Gallows Hill');
     const junk = path.join(b, 'junk.lantern');
     fs.writeFileSync(junk, 'not a zip');
     await assert.rejects(mb.importFrom(junk, { user: 'Dave' }), /couldn't be unpacked|isn't a Lantern module/);
