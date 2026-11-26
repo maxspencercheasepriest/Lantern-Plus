@@ -123,6 +123,16 @@ test('export and import: a .lantern file carries the module, its pictures and mu
     assert.ok(mb.inLibrary('Dave', m.id));
     assert.deepEqual(mb.snapshot(m.id).sheets.map((s) => s.data.name), ['Cultist', 'Mr Mukunga']);
     mb.review(m.id, 'Flick', 5); // on another server, the original author can review the imported copy… it's a different copy
+    // a file marked private (made for one server) stays private, so it can't be exported again
+    const zipped = (await import('fflate')).unzipSync(fs.readFileSync(file));
+    const head = JSON.parse(new TextDecoder().decode(zipped['lantern-module.json']));
+    head.meta.visibility = 'private';
+    zipped['lantern-module.json'] = new TextEncoder().encode(JSON.stringify(head));
+    const privFile = path.join(a, 'private.lantern');
+    fs.writeFileSync(privFile, (await import('fflate')).zipSync(zipped));
+    const rp = await mb.importFrom(privFile, { user: 'Dave' });
+    assert.equal(rp.module.visibility, 'private');
+    await assert.rejects(mb.exportTo(rp.module.id, path.join(b, 'again.lantern')), /Only public/);
     const junk = path.join(b, 'junk.lantern');
     fs.writeFileSync(junk, 'not a zip');
     await assert.rejects(mb.importFrom(junk, { user: 'Dave' }), /couldn't be unpacked|isn't a Lantern module/);

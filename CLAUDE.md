@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.28.1** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.28.2** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -29,6 +29,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Updates come from this private repo**, so a server needs `githubToken` in `lantern.json` (a fine-grained, read-only token for Lantern-Plus; Install asks for it). With a token, `checkForUpdate` asks the API with it and downloads the asset through the API URL. `updateRepo` defaults to `maxspencercheasepriest/Lantern-Plus`.
 - Tried for real (26 Nov 2026): Flick's XPS moved from the old lantern-vtt Lantern Server to this one by copying the 0.28.0 zip over `C:\Lantern Server` and re-running Install.cmd (data and accounts carried over), then **self-updated 0.28.0 → 0.28.1 from this private repo's release with the token**. The token Flick first used was shown in a photo: he was told to replace it in `lantern.json`.
 - The sandbox can't push tags: Flick tags releases (`git tag vX.Y.Z && git push origin vX.Y.Z`).
+
+- A `.lantern` file whose `meta.visibility` is `private` imports as private (it can't be exported again). Flick's Masks of Nyarlathotep module was made that way in the sandbox from his own copies (book, Keeper booklet, Companion handouts, a maps zip) and handed to him: never commit it or anything from it.
 
 ## Rules
 

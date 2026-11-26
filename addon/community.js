@@ -364,7 +364,9 @@ export class Modules {
     const m = {
       id, room: null, author: clip(meta.author, 32) || 'someone', published: now, updated: now, version: 1, reviews: [],
       title: clip(meta.title, 80) || 'Imported module', description: clip(meta.description, 4000), ruleset: clip(meta.ruleset, 20),
-      visibility: 'public', shareOk: true, cover: /^\/uploads\/[\w-]+\.(png|jpe?g|webp|gif)$/i.test(meta.cover || '') ? meta.cover : '',
+      // a file can arrive marked private (made for one server, e.g. from the owner's own copy of a published book):
+      // it stays private here too, so it can't be passed on again
+      visibility: meta.visibility === 'private' ? 'private' : 'public', shareOk: meta.visibility !== 'private', cover: /^\/uploads\/[\w-]+\.(png|jpe?g|webp|gif)$/i.test(meta.cover || '') ? meta.cover : '',
       pdfs: (meta.pdfs || []).filter((p) => p && /^[a-f0-9]{8,32}$/.test(p.id)).map((p) => ({ id: p.id, title: clip(p.title, 120), share: p.share === 'all' ? 'all' : 'none' })),
       contents: counts(head.snapshot), importedBy: user,
       origin: { author: clip(meta.author, 32), server: clip(meta.server || server, 120), version: Number(meta.version) || 1, exported: Number(meta.exported) || 0 },
