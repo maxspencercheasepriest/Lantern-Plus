@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Zip, ZipPassThrough, ZipDeflate, Unzip, UnzipInflate } from 'fflate';
+import zlib from 'node:zlib';
+import { Unzip, UnzipInflate } from 'fflate';
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
@@ -88,6 +89,110 @@ export function gameFromModule(snap, { id, title = '', gm = '' } = {}) {
     page: { ...(t.page || {}), title: title || t.page?.title || '', log: [], nextSession: null, lookingForPlayers: false },
     played: {},
   };
+}
+
+// ---------- the .lantern file format ----------
+// A file type of its own (not a zip, so browsers and Finder leave it alone):
+//   "LANTERN1"                                   8 bytes: the signature
+//   then records, one after another:
+//     kind     1 byte   'H' the module (JSON: { format, meta, snapshot, docs }), 'F' a file, 'E' the end
+//     nameLen  2 bytes  big-endian, then the name in UTF-8 (a file's path: uploads/<file> or pdfs/<id>.pdf)
+//     size     8 bytes  big-endian, then that many bytes
+// Pictures, music and PDFs are already compressed, so they're stored as they are; the JSON is gzipped ('H' is
+// gzip of the JSON). Older .lantern files were zips: importFrom still reads those.
+export const LANTERN_MAGIC = Buffer.from('LANTERN1');
+export const LANTERN_MIME = 'application/x-lantern-module';
+const recordHead = (kind, name, size) => {
+  const n = Buffer.from(name, 'utf8');
+  const b = Buffer.alloc(1 + 2 + n.length + 8);
+  b.write(kind, 0, 'latin1');
+  b.writeUInt16BE(n.length, 1);
+  n.copy(b, 3);
+  b.writeBigUInt64BE(BigInt(size), 3 + n.length);
+  return b;
+};
+
+/** Write a .lantern file: head (an object) and files [{ name, file }]. */
+export async function writeLantern(outPath, head, files) {
+  const fh = await fs.promises.open(outPath, 'w');
+  try {
+    await fh.write(LANTERN_MAGIC);
+    const json = zlib.gzipSync(Buffer.from(JSON.stringify(head)));
+    await fh.write(recordHead('H', 'lantern-module.json', json.length));
+    await fh.write(json);
+    const buf = Buffer.alloc(1 << 20);
+    for (const f of files) {
+      const src = await fs.promises.open(f.file, 'r');
+      try {
+        const { size } = await src.stat();
+        await fh.write(recordHead('F', f.name, size));
+        let left = size;
+        while (left > 0) {
+          const { bytesRead } = await src.read(buf, 0, Math.min(buf.length, left), null);
+          if (!bytesRead) throw new Error(`${f.name} got shorter while it was being exported`);
+          await fh.write(buf.subarray(0, bytesRead));
+          left -= bytesRead;
+        }
+      } finally { await src.close(); }
+    }
+    await fh.write(recordHead('E', '', 0));
+  } finally { await fh.close(); }
+}
+
+/** Is this file in the new format (rather than an older zip)? */
+export function isLanternFile(file) {
+  const b = Buffer.alloc(8);
+  const fd = fs.openSync(file, 'r');
+  try { return fs.readSync(fd, b, 0, 8, 0) === 8 && b.equals(LANTERN_MAGIC); } finally { fs.closeSync(fd); }
+}
+
+/**
+ * Read a .lantern file: the module comes back as { head }, and each file is handed to where(name), which
+ * returns a path to write it to (or null to skip it).
+ */
+export async function readLantern(file, where) {
+  const fh = await fs.promises.open(file, 'r');
+  let pos = 8, head = null;
+  const read = async (n) => {
+    const b = Buffer.alloc(n);
+    const { bytesRead } = await fh.read(b, 0, n, pos);
+    if (bytesRead !== n) throw new Error('the file stops part-way through');
+    pos += n;
+    return b;
+  };
+  try {
+    const magic = Buffer.alloc(8);
+    await fh.read(magic, 0, 8, 0);
+    if (!magic.equals(LANTERN_MAGIC)) throw new Error("it isn't a Lantern module");
+    const buf = Buffer.alloc(1 << 20);
+    for (;;) {
+      const kind = (await read(1)).toString('latin1');
+      const nameLen = (await read(2)).readUInt16BE(0);
+      const name = (await read(nameLen)).toString('utf8');
+      const size = Number((await read(8)).readBigUInt64BE(0));
+      if (kind === 'E') break;
+      if (kind === 'H') {
+        if (size > 200 * 1024 * 1024) throw new Error('the module part is too big');
+        head = JSON.parse(zlib.gunzipSync(await read(size)).toString('utf8'));
+        continue;
+      }
+      if (kind !== 'F') throw new Error('the file is damaged');
+      const dest = where(name);
+      if (!dest) { pos += size; continue; }
+      const out = await fs.promises.open(`${dest}.part`, 'w');
+      try {
+        let left = size;
+        while (left > 0) {
+          const { bytesRead } = await fh.read(buf, 0, Math.min(buf.length, left), pos);
+          if (!bytesRead) throw new Error('the file stops part-way through');
+          await out.write(buf.subarray(0, bytesRead));
+          pos += bytesRead; left -= bytesRead;
+        }
+      } finally { await out.close(); }
+      await fs.promises.rename(`${dest}.part`, dest);
+    }
+  } finally { await fh.close(); }
+  return { head };
 }
 
 const VIS = ['public', 'private'];
@@ -235,7 +340,7 @@ export class Modules {
     this.store.save();
   }
 
-  // ---------- export and import: one .lantern file (a zip) ----------
+  // ---------- export and import: one .lantern file (see the format above) ----------
   /** Write a module to a .lantern file: the module, its pictures and music, and its PDFs. Public modules only. */
   async exportTo(id, outPath) {
     const m = this.get(id);
@@ -255,40 +360,37 @@ export class Modules {
     if (total > EXPORT_LIMIT) throw new Error(`That module is ${(total / 1024 ** 3).toFixed(1)} GB: the limit is 2 GB. Leave a PDF out and publish it again`);
     const { reviews, room, ...meta } = m;
     const head = { format: 1, meta: { ...meta, exported: Date.now() }, snapshot: snap, docs };
-    const out = fs.createWriteStream(outPath);
-    let failed = null;
-    const done = new Promise((resolve, reject) => { out.on('finish', resolve); out.on('error', reject); });
-    const zip = new Zip((err, chunk, final) => {
-      if (err) { failed ||= err; return; }
-      out.write(Buffer.from(chunk));
-      if (final) out.end();
-    });
-    const j = new ZipDeflate('lantern-module.json', { level: 6 });
-    zip.add(j);
-    j.push(new TextEncoder().encode(JSON.stringify(head)), true);
-    const buf = Buffer.alloc(1 << 20);
-    for (const f of files) {
-      if (f.missing) continue;
-      const entry = new ZipPassThrough(f.name);
-      zip.add(entry);
-      const fd = fs.openSync(f.file, 'r');
-      try {
-        for (;;) {
-          const n = fs.readSync(fd, buf, 0, buf.length, null);
-          entry.push(new Uint8Array(buf.subarray(0, n)), n === 0);
-          if (n === 0) break;
-          if (out.writableLength > 32 * 1024 * 1024) await new Promise((r) => out.once('drain', r));
-        }
-      } finally { fs.closeSync(fd); }
-    }
-    zip.end();
-    await done;
-    if (failed) throw failed;
+    await writeLantern(outPath, head, files.filter((f) => !f.missing));
     return { size: fs.statSync(outPath).size };
   }
 
   /** Bring a .lantern file in: a new module on this server, in the importer's library. */
-  importFrom(zipPath, { user, server = '' }) {
+  async importFrom(file, { user, server = '' }) {
+    if (isLanternFile(file)) return this.importLantern(file, { user, server });
+    return this.importZip(file, { user, server }); // an older .lantern (a zip), or one a Mac unpacked and zipped again
+  }
+  async importLantern(file, { user, server }) {
+    const tmp = path.join(this.dir, 'tmp', `import-${Date.now()}-${newId()}`);
+    fs.mkdirSync(tmp, { recursive: true });
+    const added = { uploads: 0, pdfs: 0 };
+    const pending = [];
+    try {
+      const { head } = await readLantern(file, (name) => {
+        let m = /^uploads\/([\w-]{8,64}\.[a-z0-9]{2,5})$/i.exec(name);
+        if (m) {
+          const dest = path.join(this.uploadsDir, m[1]);
+          if (fs.existsSync(dest)) return null;
+          added.uploads++;
+          return dest;
+        }
+        if ((m = /^pdfs\/([a-f0-9]{8,32})\.pdf$/.exec(name)) && this.library) { pending.push(m[1]); return path.join(tmp, `${m[1]}.pdf`); }
+        return null;
+      }).catch((e) => { throw new Error(`That file couldn't be read (${e.message}). Export it again and retry`); });
+      if (!head || head.format !== 1 || !head.meta || !head.snapshot) throw new Error("That isn't a Lantern module (.lantern) file");
+      return this.adoptImport(head, tmp, pending, { user, server, added });
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
+  importZip(zipPath, { user, server = '' }) {
     const tmp = path.join(this.dir, 'tmp', `import-${Date.now()}-${newId()}`);
     fs.mkdirSync(tmp, { recursive: true });
     let head = null;
