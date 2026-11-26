@@ -7,7 +7,7 @@
 // time at the table onto accounts, stop() shuts the backups and the temporary address down.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Accounts, readCookie } from './accounts.js';
 import { Modules, Vault, Lfg } from './community.js';
 import { startBackups, keepQuickTunnel } from './serveredition.js';
@@ -15,6 +15,16 @@ import { mountRoutes } from './routes.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, '..', 'public');
+/**
+ * The core's tunnel.js (Cloudflare quick tunnels): next to the core's server.js, which is app/ in a Lantern Server
+ * package (we're in app/plus/addon) and core/ in this repo. Loaded when the tunnel starts.
+ */
+function coreTunnel() {
+  const file = [path.join(HERE, '..', '..', 'tunnel.js'), path.join(HERE, '..', 'core', 'tunnel.js')].find((f) => fs.existsSync(f));
+  if (!file) throw new Error("Can't find the core's tunnel.js");
+  return () => import(pathToFileURL(file).href);
+}
+
 export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version;
 
 /**
@@ -37,7 +47,7 @@ export function lanternPlus(opts = {}) {
       lfg = new Lfg(DATA_DIR);
       const SE = opts.serverEdition;
       if (SE && SE.backupDays !== 0) stopBackups = startBackups(DATA_DIR, { keep: SE.backupDays ?? 14, log });
-      if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log });
+      if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log, tunnel: coreTunnel() });
 
       // our pages and browser files
       app.use('/plus', express.static(PUBLIC));

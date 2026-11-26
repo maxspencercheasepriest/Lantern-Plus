@@ -213,7 +213,8 @@ export function keepQuickTunnel({ port, dataDir, log = () => {}, tunnel = null }
   const again = (ms) => { if (!stopped) { timer = setTimeout(run, ms); timer.unref?.(); } };
   async function run() {
     try {
-      const t = tunnel || (await import('./tunnel.js'));
+      // tunnel: the core's tunnel.js, or a function that loads it (Lantern Plus), or a stand-in for the tests
+      const t = typeof tunnel === 'function' ? await tunnel() : tunnel || (await import('./tunnel.js'));
       const binDir = path.join(dataDir, 'bin');
       let bin = t.findCloudflared(binDir);
       if (!bin) { log('  Downloading Cloudflare\'s tunnel program (first time only)…'); bin = await t.downloadCloudflared(binDir); }
