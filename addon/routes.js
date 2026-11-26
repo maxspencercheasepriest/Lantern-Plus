@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { readCookie, sessionCookie } from './accounts.js';
-import { moduleSnapshot, gameFromModule, EXPORT_LIMIT } from './community.js';
+import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
 
 export function mountRoutes(core, plus) {
@@ -323,7 +323,7 @@ export function mountRoutes(core, plus) {
     try {
       await modules.exportTo(m.id, out);
       const name = `${m.title.replace(/[^\w ().,'-]+/g, '').trim().slice(0, 60) || 'module'}.lantern`;
-      res.download(out, name, () => fs.rm(out, { force: true }, () => {}));
+      res.download(out, name, { headers: { 'Content-Type': LANTERN_MIME } }, () => fs.rm(out, { force: true }, () => {}));
     } catch (e) { fs.rm(out, { force: true }, () => {}); fail400(res, e); }
   });
   const moduleUpload = multer({ dest: path.join(DATA_DIR, 'tmp'), limits: { fileSize: EXPORT_LIMIT + 64 * 1024 * 1024, files: 1 } });
