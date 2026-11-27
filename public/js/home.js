@@ -2,7 +2,7 @@
 // Only used when the server runs with logins switched on (ACCOUNTS=1).
 import { RULESET_INFO } from '/rules/references.js';
 import { initPages } from './home-pages.js';
-import { THEMES, applyTheme, savedTheme } from './themes.js';
+import { THEMES, applyTheme, savedTheme } from '/js/themes.js';
 
 applyTheme(savedTheme()); // this browser's last theme straight away; the login's comes after
 
