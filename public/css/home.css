@@ -363,3 +363,24 @@ body.home .dash, body.home #gate { position: relative; z-index: 1; }
 .theme-pick button b { font-size: 14px; }
 .theme-pick button span { font-size: 11px; color: var(--muted); }
 .theme-pick button.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
+.theme-flank .sweep { animation: th-sweep 9s ease-in-out infinite; }
+.theme-flank .sweep2 { animation-duration: 12s; animation-direction: reverse; }
+.theme-flank .spin { animation: th-spin 6s linear infinite; }
+.theme-flank .swing { animation: th-swing 3s ease-in-out infinite; }
+.theme-flank .roll { animation: th-roll 14s linear infinite; transform-box: fill-box; transform-origin: center; }
+.theme-flank .wave { animation: th-wave 5s ease-in-out infinite; }
+.theme-flank .wave2 { animation-duration: 7s; animation-direction: reverse; }
+.theme-flank .flap { animation: th-flap 0.35s ease-in-out infinite alternate, th-batfly 18s linear infinite; transform-box: fill-box; transform-origin: center; }
+.theme-flank .fog { animation: th-fog 30s linear infinite; }
+.theme-flank .dust { animation: th-dust 8s linear infinite; }
+.theme-flank .steam { animation: th-pulse 6s ease-in-out infinite; }
+@keyframes th-sweep { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
+@keyframes th-spin { to { transform: rotate(360deg); } }
+@keyframes th-swing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes th-roll { 0% { transform: translateX(-40px) rotate(0); } 100% { transform: translateX(480px) rotate(720deg); } }
+@keyframes th-wave { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-30px); } }
+@keyframes th-flap { to { transform: scaleY(0.4); } }
+@keyframes th-batfly { 0% { translate: 0 0; } 50% { translate: -60px 30px; } 100% { translate: 0 0; } }
+@keyframes th-fog { from { transform: translateX(0); } to { transform: translateX(420px); } }
+@keyframes th-dust { from { transform: translate(0, 0); } to { transform: translate(-80px, -30px); } }
+.theme-flank.right .unmirror { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }

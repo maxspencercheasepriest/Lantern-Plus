@@ -788,7 +788,7 @@ export function mountRoutes(core, plus) {
   });
   app.post('/api/me/theme', ...body, signedIn, (req, res) => {
     const theme = String(req.body?.theme || 'none');
-    if (!['none', 'fantasy', 'twenties', 'scifi', 'altar', 'cyberpunk'].includes(theme)) return res.status(400).json({ error: 'Pick one of the themes' });
+    if (!['none', 'fantasy', 'twenties', 'scifi', 'altar', 'cyberpunk', 'ww2', 'western', 'pirate', 'gothic', 'wasteland', 'eighties'].includes(theme)) return res.status(400).json({ error: 'Pick one of the themes' });
     accounts.setTheme(req.user.name, theme);
     res.json({ theme });
   });

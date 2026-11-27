@@ -10,6 +10,12 @@ export const THEMES = {
   scifi: { name: 'Sci-fi', icon: '🚀', about: 'A starship hull, blinking lights and a ringed planet' },
   altar: { name: 'Eldritch altar', icon: '🕯️', about: 'Candles on an old stone altar, glowing sigils, things rising from below' },
   cyberpunk: { name: 'Cyberpunk', icon: '🌆', about: 'Neon towers in the rain' },
+  ww2: { name: 'Second World War', icon: '✈️', about: 'Searchlights over a bombed street, sandbags and planes overhead' },
+  western: { name: 'Wild West', icon: '🤠', about: 'A saloon at sunset, a turning windmill and tumbleweed' },
+  pirate: { name: 'High seas', icon: '🏴‍☠️', about: 'A ship’s sails and rigging under the moon, waves rolling by' },
+  gothic: { name: 'Gothic', icon: '🦇', about: 'A graveyard by gaslight, a full moon, bats and creeping fog' },
+  wasteland: { name: 'Wasteland', icon: '☢️', about: 'Ruined towers, a rusted car and a burning barrel in the dust' },
+  eighties: { name: '1980s countryside', icon: '📼', about: 'Fields, pylons, a cooling tower and strange machines at dusk' },
 };
 
 const W = 420, H = 1000;
@@ -203,8 +209,194 @@ function cyberpunk() {
   <g class="rain">${rain}</g><g class="rain rain2">${rain}</g>`;
 }
 
-const ART = { fantasy, twenties, scifi, altar, cyberpunk };
-const BG = { fantasy: '#0e1226', twenties: '#0c0b08', scifi: '#05070f', altar: '#060a08', cyberpunk: '#0b0416' };
+function ww2() {
+  const r = rng(71);
+  let bags = '';
+  for (let row = 0; row < 4; row++) for (let x = -20 + (row % 2) * 26; x < 230 - row * 30; x += 52) bags += `<rect x="${x}" y="${H - 60 - row * 30}" width="50" height="28" rx="12" fill="${row % 2 ? '#5a5238' : '#4d4630'}" stroke="#2e2a1c" stroke-width="2"/>`;
+  let wire = '';
+  for (let x = 0; x < W; x += 18) wire += `<path d="M${x} ${H - 150} q9 -12 18 0" stroke="#6b6b6b" stroke-width="1.5" fill="none"/><path d="M${x + 9} ${H - 160} l4 8 M${x + 13} ${H - 160} l-4 8" stroke="#8a8a8a" stroke-width="1"/>`;
+  let ruin = '<path d="M0 520 L60 520 L60 470 L95 470 L95 540 L140 500 L170 560 L170 ' + H + ' L0 ' + H + ' Z" fill="#1d1a14"/>';
+  for (let y = 560; y < 900; y += 46) for (let x = 15; x < 150; x += 40) if (r() < 0.7) ruin += `<rect x="${x}" y="${y}" width="18" height="24" fill="${r() < 0.2 ? '#d89a3a' : '#0d0b08'}" opacity="${r() < 0.2 ? 0.8 : 1}"/>`;
+  const plane = (x, y, s, cls, delay) => `<g class="${cls}" style="animation-delay:${delay}s"><g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0 h60 l6 4 l-6 4 h-60 Z M22 -2 l10 -26 h8 l-6 26 Z M22 10 l10 26 h8 l-6 -26 Z M52 0 l6 -10 h5 l-2 10 Z" fill="#14130f"/></g></g>`;
+  return `
+  <defs>
+    <linearGradient id="w2-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#11141a"/><stop offset="0.6" stop-color="#2a2a26"/><stop offset="1" stop-color="#4a3a26"/></linearGradient>
+    <linearGradient id="w2-beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff6d0" stop-opacity="0.45"/><stop offset="1" stop-color="#fff6d0" stop-opacity="0"/></linearGradient>
+    <radialGradient id="w2-fire" cx="0.5" cy="1" r="0.8"><stop offset="0" stop-color="#ff8a2a" stop-opacity="0.5"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#w2-sky)"/>
+  ${stars(r, 40, 0, 400)}
+  <g class="sweep" style="transform-origin:120px ${H - 140}px"><path d="M108 ${H - 140} L60 0 L180 0 L132 ${H - 140} Z" fill="url(#w2-beam)"/></g>
+  <g class="sweep sweep2" style="transform-origin:330px ${H - 160}px"><path d="M320 ${H - 160} L300 0 L400 0 L340 ${H - 160} Z" fill="url(#w2-beam)"/></g>
+  <g class="drift-slow"><ellipse cx="300" cy="230" rx="38" ry="16" fill="#3a3a34"/><path d="M262 230 l-14 -10 v20 Z M330 222 l12 -8 M330 238 l12 8" stroke="#3a3a34" stroke-width="5" fill="#3a3a34"/><line x1="300" y1="246" x2="300" y2="${H}" stroke="#2a2a26" stroke-width="1"/></g>
+  ${plane(380, 120, 0.7, 'cruise', 0)}${plane(420, 160, 0.55, 'cruise', -6)}${plane(400, 90, 0.5, 'cruise', -12)}
+  <rect x="0" y="${H - 400}" width="${W}" height="400" fill="url(#w2-fire)" class="flicker"/>
+  ${ruin}
+  <rect x="190" y="420" width="6" height="${H - 420}" fill="#1a1812"/><path d="M180 430 h26 M184 470 h18 M186 510 h14" stroke="#1a1812" stroke-width="3"/>
+  <circle cx="193" cy="418" r="4" fill="#ff3a2a" class="blink"/>
+  <circle cx="120" cy="${H - 150}" r="18" fill="#2a2820"/><rect x="104" y="${H - 150}" width="32" height="40" fill="#2a2820"/>
+  ${wire}${bags}`;
+}
+
+function western() {
+  const r = rng(83);
+  const cactus = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" fill="#1f2a1a"><rect x="-8" y="-120" width="16" height="120" rx="8"/><path d="M-8 -60 h-18 a8 8 0 0 1 -8 -8 v-30 a8 8 0 0 1 16 0 v22 h10 Z M8 -80 h18 a8 8 0 0 0 8 -8 v-20 a8 8 0 0 0 -16 0 v12 h-10 Z"/></g>`;
+  let planks = '';
+  for (let x = 0; x < 170; x += 17) planks += `<rect x="${x}" y="420" width="16" height="${H - 420}" fill="${x % 34 ? '#4a2f1c' : '#55361f'}"/>`;
+  return `
+  <defs>
+    <linearGradient id="we-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a3a"/><stop offset="0.45" stop-color="#a84a3a"/><stop offset="0.7" stop-color="#e8a050"/><stop offset="1" stop-color="#6a3a20"/></linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#we-sky)"/>
+  <circle cx="300" cy="640" r="70" fill="#ffd27a" opacity="0.9"/>
+  <path d="M170 700 h40 v-60 h70 v60 h40 v-30 h60 v40 h40 V${H} H170 Z" fill="#4a2420"/>
+  <path d="M0 780 Q120 740 230 770 T${W} 760 V${H} H0 Z" fill="#3a1c14"/>
+  <!-- the saloon -->
+  ${planks}
+  <path d="M0 360 h180 v60 h-180 Z" fill="#5a3a22"/><rect x="10" y="372" width="160" height="36" fill="#2a1a10"/>
+  <text class="unmirror" x="90" y="399" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="24" letter-spacing="4" fill="#e8c27a">SALOON</text>
+  <rect x="30" y="520" width="60" height="70" fill="#1a0f08"/><rect x="34" y="524" width="52" height="62" fill="#e8a050" opacity="0.5" class="flicker"/>
+  <rect x="40" y="660" width="80" height="130" fill="#1a0f08"/>
+  <g class="swing" style="transform-origin:150px 470px"><line x1="150" y1="470" x2="150" y2="490" stroke="#2a1a10" stroke-width="2"/><rect x="128" y="490" width="44" height="26" fill="#6a4426" stroke="#2a1a10" stroke-width="2"/></g>
+  <!-- the windmill -->
+  <path d="M300 520 L290 ${H} M300 520 L310 ${H}" stroke="#2a1a10" stroke-width="4"/>
+  <g class="spin" style="transform-origin:300px 520px">${Array.from({ length: 12 }, (_, i) => `<path d="M300 520 L${f(300 + Math.cos((i / 12) * Math.PI * 2) * 48)} ${f(520 + Math.sin((i / 12) * Math.PI * 2) * 48)}" stroke="#2a1a10" stroke-width="5"/>`).join('')}</g>
+  <circle cx="300" cy="520" r="7" fill="#2a1a10"/>
+  ${cactus(240, 900, 1.1)}${cactus(380, 860, 0.7)}${cactus(205, 820, 0.5)}
+  <g class="roll"><circle cx="0" cy="${H - 70}" r="18" fill="none" stroke="#5a3a20" stroke-width="2"/><circle cx="0" cy="${H - 70}" r="12" fill="none" stroke="#5a3a20" stroke-width="1.5" stroke-dasharray="4 3"/></g>
+  <path d="M220 160 q14 -10 28 0 q14 -10 28 0" stroke="#2a1a1a" stroke-width="2" fill="none" class="drift"/>`;
+}
+
+function pirate() {
+  const r = rng(97);
+  let waves = '';
+  for (let row = 0; row < 6; row++) {
+    const y = 760 + row * 40;
+    let d = `M-60 ${y}`;
+    for (let x = -60; x < W + 120; x += 60) d += ` q15 -12 30 0 t30 0`;
+    waves += `<path class="${row % 2 ? 'wave' : 'wave wave2'}" d="${d} V${H} H-60 Z" fill="${['#0d2238', '#0f2a44', '#11304e', '#0d2640', '#0b2036', '#091a2c'][row]}"/>`;
+  }
+  let rig = '';
+  for (let i = 0; i < 9; i++) rig += `<line x1="70" y1="${120 + i * 40}" x2="${f(150 + i * 18)}" y2="${f(760)}" stroke="#2a2016" stroke-width="1.5"/>`;
+  return `
+  <defs>
+    <linearGradient id="pi-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1426"/><stop offset="1" stop-color="#1e3a56"/></linearGradient>
+    <radialGradient id="pi-moon"><stop offset="0" stop-color="#fffbe8"/><stop offset="1" stop-color="#e8dcb0"/></radialGradient>
+    <radialGradient id="pi-lamp"><stop offset="0" stop-color="#ffcf6b" stop-opacity="0.6"/><stop offset="1" stop-color="#ffcf6b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#pi-sky)"/>
+  ${stars(r, 80, 0, 600)}
+  <circle cx="310" cy="170" r="46" fill="url(#pi-moon)"/>
+  <path d="M260 700 l40 -6 l40 6 l-10 10 h-60 Z M300 694 v-40 l22 30 Z" fill="#0a1220" class="drift-slow"/>
+  <!-- mast, sails, rigging -->
+  ${rig}
+  <rect x="62" y="40" width="16" height="${H}" fill="#3a2a1a"/>
+  <rect x="0" y="150" width="200" height="8" fill="#3a2a1a"/><rect x="0" y="420" width="230" height="8" fill="#3a2a1a"/>
+  <g class="sway" style="transform-origin:0 160px"><path d="M0 158 h190 q-20 110 0 230 h-190 Z" fill="#d8ccb0"/><path d="M0 158 h190 q-20 110 0 230 h-190 Z" fill="none" stroke="#a8987a" stroke-width="2"/></g>
+  <g class="sway" style="transform-origin:0 430px"><path d="M0 428 h220 q-24 120 0 250 h-220 Z" fill="#cfc2a4"/></g>
+  <g class="sway"><path d="M78 40 h70 l-10 22 l10 22 h-70 Z" fill="#111"/><circle cx="105" cy="58" r="8" fill="#e8e0d0"/><path d="M95 72 l20 -6 M95 66 l20 6" stroke="#e8e0d0" stroke-width="3"/></g>
+  <circle cx="160" cy="560" r="60" fill="url(#pi-lamp)" class="flicker"/>
+  <line x1="160" y1="500" x2="160" y2="540" stroke="#2a2016" stroke-width="2"/><rect x="150" y="540" width="20" height="28" rx="4" fill="#ffcf6b" stroke="#3a2a1a" stroke-width="3" class="flicker"/>
+  <rect x="0" y="740" width="${W}" height="30" fill="#2a1c10"/>
+  ${waves}`;
+}
+
+function gothic() {
+  const r = rng(109);
+  let fence = '';
+  for (let x = 0; x < W; x += 22) fence += `<path d="M${x} ${H - 30} V${H - 120} l5 -14 l5 14 V${H - 30}" fill="#0b0b10"/>`;
+  fence += `<rect x="0" y="${H - 110}" width="${W}" height="6" fill="#0b0b10"/><rect x="0" y="${H - 50}" width="${W}" height="6" fill="#0b0b10"/>`;
+  let graves = '';
+  [[40, 960, 1], [120, 975, 0.8], [250, 965, 0.9], [340, 985, 0.7]].forEach(([x, y, s], i) => {
+    graves += i % 2 ? `<g transform="translate(${x} ${y}) rotate(${f(r() * 10 - 5)}) scale(${s})"><rect x="-8" y="-90" width="16" height="90" fill="#3a3a44"/><rect x="-34" y="-70" width="68" height="16" fill="#3a3a44"/></g>`
+      : `<path transform="translate(${x} ${y}) rotate(${f(r() * 10 - 5)}) scale(${s})" d="M-30 0 V-60 a30 30 0 0 1 60 0 V0 Z" fill="#33333d"/>`;
+  });
+  const bat = (x, y, d) => `<g class="flap" style="animation-delay:${d}s"><path transform="translate(${x} ${y})" d="M0 0 q-8 -8 -18 -4 q4 4 2 8 q-6 -2 -10 2 q10 2 16 -2 q4 6 10 0 q6 6 10 0 q6 4 16 2 q-4 -4 -10 -2 q-2 -4 2 -8 q-10 -4 -18 4 Z" fill="#0a0a0e"/></g>`;
+  let tree = '<path d="M330 ' + H + ' C320 700 340 600 300 520 M318 640 C360 600 380 560 410 540 M310 580 C270 540 250 520 220 500 M300 520 C300 470 280 440 260 420 M300 520 C320 470 350 450 370 430" stroke="#0e0d12" stroke-width="14" fill="none" stroke-linecap="round"/>';
+  return `
+  <defs>
+    <linearGradient id="go-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0b18"/><stop offset="0.7" stop-color="#2a2640"/><stop offset="1" stop-color="#3a3650"/></linearGradient>
+    <radialGradient id="go-lamp"><stop offset="0" stop-color="#ffe8a0" stop-opacity="0.65"/><stop offset="1" stop-color="#ffe8a0" stop-opacity="0"/></radialGradient>
+    <linearGradient id="go-fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8b8d0" stop-opacity="0"/><stop offset="1" stop-color="#b8b8d0" stop-opacity="0.3"/></linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#go-sky)"/>
+  ${stars(r, 50, 0, 450)}
+  <circle cx="280" cy="200" r="70" fill="#efe8d2"/><circle cx="260" cy="190" r="10" fill="#d8d0b8"/><circle cx="300" cy="220" r="7" fill="#d8d0b8"/>
+  <path d="M0 640 h40 v-120 l30 -50 l30 50 v40 h30 v-90 l20 -30 l20 30 v170 Z" fill="#14121e"/>
+  <rect x="58" y="540" width="10" height="16" fill="#e8c87a" opacity="0.7"/>
+  ${tree}
+  <!-- the gas lamp -->
+  <rect x="186" y="560" width="8" height="${H - 560}" fill="#0b0b10"/>
+  <circle cx="190" cy="550" r="80" fill="url(#go-lamp)" class="flicker"/>
+  <path d="M176 530 h28 l-4 30 h-20 Z" fill="#ffe8a0" stroke="#0b0b10" stroke-width="3" class="flicker"/><path d="M172 530 h36 l-18 -14 Z" fill="#0b0b10"/>
+  ${fence}
+  ${graves}
+  ${bat(240, 300, 0)}${bat(330, 360, 0.3)}${bat(380, 290, 0.6)}
+  <rect class="fog" x="-420" y="${H - 300}" width="${W * 2 + 420}" height="300" fill="url(#go-fog)"/>`;
+}
+
+function wasteland() {
+  const r = rng(127);
+  let ruins = '';
+  [[0, 280, 110], [120, 420, 80], [230, 360, 70], [320, 500, 100]].forEach(([x, top, w]) => {
+    let d = `M${x} ${H} V${top}`;
+    for (let xx = x; xx <= x + w; xx += 12) d += ` L${xx} ${f(top + r() * 40)}`;
+    ruins += `<path d="${d} V${H} Z" fill="#2a2418"/>`;
+    for (let y = top + 40; y < H - 40; y += 30) for (let xx = x + 8; xx < x + w - 10; xx += 20) if (r() < 0.55) ruins += `<rect x="${xx}" y="${y}" width="10" height="14" fill="#140f08"/>`;
+    ruins += `<path d="M${x + w * 0.3} ${top + 30} l10 30 l-6 20" stroke="#140f08" stroke-width="2" fill="none"/>`;
+  });
+  let dust = '';
+  for (let i = 0; i < 40; i++) dust += `<circle cx="${f(r() * W)}" cy="${f(500 + r() * 500)}" r="${f(1 + r() * 2)}" fill="#e8c890" opacity="${f(0.2 + r() * 0.3)}"/>`;
+  return `
+  <defs>
+    <linearGradient id="wa-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a18"/><stop offset="0.6" stop-color="#8a6a3a"/><stop offset="1" stop-color="#b88a4a"/></linearGradient>
+    <radialGradient id="wa-fire" cx="0.5" cy="1" r="0.7"><stop offset="0" stop-color="#ff9a3a" stop-opacity="0.7"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#wa-sky)"/>
+  <circle cx="300" cy="260" r="60" fill="#f2d8a0" opacity="0.55"/>
+  ${ruins}
+  <path d="M0 900 Q140 860 260 900 T${W} 890 V${H} H0 Z" fill="#4a3a22"/>
+  <!-- a rusted car -->
+  <g transform="translate(200 910) rotate(-6)"><path d="M0 0 h120 l-10 -26 h-30 l-14 -20 h-40 l-14 20 h-12 Z" fill="#6a3a1a"/><circle cx="24" cy="2" r="12" fill="#1a1208"/><circle cx="96" cy="2" r="12" fill="#1a1208"/><path d="M36 -40 h28 l8 12 h-44 Z" fill="#2a1a10"/></g>
+  <!-- a warning sign -->
+  <g transform="translate(-150 0)"><rect x="356" y="760" width="6" height="140" fill="#2a2016"/><path d="M359 700 l40 70 h-80 Z" fill="#d8b03a" stroke="#2a2016" stroke-width="4"/><circle cx="359" cy="748" r="5" fill="#1a1208"/><path d="M359 735 l-7 -14 a16 16 0 0 1 14 0 Z M352 752 l-12 6 a16 16 0 0 0 7 12 Z M366 752 l12 6 a16 16 0 0 1 -7 12 Z" fill="#1a1208"/></g>
+  <!-- a burning barrel -->
+  <circle cx="90" cy="900" r="70" fill="url(#wa-fire)" class="flicker"/>
+  <rect x="70" y="880" width="40" height="56" rx="4" fill="#3a2a1a"/><path d="M70 896 h40 M70 920 h40" stroke="#1a1208" stroke-width="3"/>
+  <path class="flame" d="M90 840 C76 862 74 874 82 884 h16 C106 874 104 862 90 840 Z" fill="#ff9a3a"/>
+  <g class="dust">${dust}</g>`;
+}
+
+function eighties() {
+  const r = rng(139);
+  const pylon = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#1a1a2a" stroke-width="3" fill="none"><path d="M-20 0 L-4 -200 L4 -200 L20 0 M-12 -60 L12 -60 M-8 -120 L8 -120 M-14 -60 L8 -120 M14 -60 L-8 -120 M-40 -160 H40 M-30 -190 H30 M-4 -200 V-220 H4 V-200"/><path d="M-40 -160 v8 M40 -160 v8 M-30 -190 v8 M30 -190 v8" stroke-width="2"/></g>`;
+  let field = '';
+  for (let i = 0; i < 16; i++) field += `<path d="M0 ${800 + i * 14} Q200 ${790 + i * 14} ${W} ${804 + i * 14}" stroke="#3a4a2a" stroke-width="1" fill="none" opacity="0.6"/>`;
+  return `
+  <defs>
+    <linearGradient id="ei-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a5a"/><stop offset="0.5" stop-color="#8a6a8a"/><stop offset="0.75" stop-color="#e8a07a"/><stop offset="1" stop-color="#f2c88a"/></linearGradient>
+    <radialGradient id="ei-orb" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#e8ecf2"/><stop offset="1" stop-color="#6a7488"/></radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#ei-sky)"/>
+  ${stars(r, 30, 0, 250)}
+  <!-- a cooling tower and a dome far off -->
+  <path d="M250 760 C262 700 262 650 246 600 H330 C314 650 314 700 326 760 Z" fill="#5a5a72"/>
+  <path class="steam" d="M260 600 q-10 -40 20 -60 q30 -20 10 -60" stroke="#e8e0e8" stroke-width="30" fill="none" stroke-linecap="round" opacity="0.35"/>
+  <path d="M340 760 a40 40 0 0 1 80 0 Z" fill="#4a4a62"/>
+  <!-- the power lines -->
+  ${pylon(70, 820, 1.5)}${pylon(230, 790, 0.9)}${pylon(330, 775, 0.6)}
+  <path d="M10 580 Q150 640 197 609 M130 580 Q170 620 197 618 M10 535 Q150 600 212 580 M130 535 Q180 590 212 586" stroke="#1a1a2a" stroke-width="1.5" fill="none"/>
+  <!-- a floating machine -->
+  <g class="drift-slow"><ellipse cx="300" cy="330" rx="56" ry="18" fill="#3a3e4e"/><circle cx="300" cy="312" r="34" fill="url(#ei-orb)"/><rect x="292" y="346" width="16" height="30" fill="#3a3e4e"/><circle cx="300" cy="384" r="5" fill="#ff6a3a" class="blink"/></g>
+  <path d="M0 780 Q120 760 260 790 T${W} 780 V${H} H0 Z" fill="#4a5a32"/>
+  ${field}
+  <!-- a robot standing in the field -->
+  <g transform="translate(170 860)" fill="#2a2a34"><rect x="-26" y="-140" width="52" height="70" rx="10"/><rect x="-16" y="-172" width="32" height="30" rx="6"/><circle cx="0" cy="-158" r="7" fill="#ffcf6b" class="blink"/><rect x="-22" y="-70" width="14" height="70"/><rect x="8" y="-70" width="14" height="70"/><rect x="-40" y="-134" width="12" height="56" rx="6"/><rect x="28" y="-134" width="12" height="56" rx="6"/></g>
+  <g transform="translate(60 930)"><circle cx="-16" cy="0" r="12" fill="none" stroke="#1a1a2a" stroke-width="3"/><circle cx="16" cy="0" r="12" fill="none" stroke="#1a1a2a" stroke-width="3"/><path d="M-16 0 L-2 -16 L16 0 M-2 -16 h14 M-6 -22 h10" stroke="#c83a3a" stroke-width="3" fill="none"/></g>`;
+}
+
+const ART = { fantasy, twenties, scifi, altar, cyberpunk, ww2, western, pirate, gothic, wasteland, eighties };
+const BG = { fantasy: '#0e1226', twenties: '#0c0b08', scifi: '#05070f', altar: '#060a08', cyberpunk: '#0b0416', ww2: '#13140f', western: '#1c1018', pirate: '#081220', gothic: '#0c0b16', wasteland: '#1a140c', eighties: '#1a2030' };
 
 /** Put a theme on the page (or 'none'): two fixed flanks either side of the content. */
 export function applyTheme(name) {

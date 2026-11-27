@@ -69,7 +69,7 @@ On **Your games**, click the round picture by your name (or **Change photo**) an
 
 ### Themes
 
-On a wide screen, **Account → Theme** fills the space either side of Your games with artwork: **Fantasy** (a castle tower at night, a banner and a flickering torch), **1920s** (art deco gold), **Sci-fi** (a starship hull with blinking lights and a ringed planet), **Eldritch altar** (candles on an old stone altar, glowing sigils, things rising from below) or **Cyberpunk** (neon towers in the rain). It goes with your login. Anyone who has asked their device for less motion gets it standing still.
+On a wide screen, **Account → Theme** fills the space either side of Your games with artwork: **Fantasy** (a castle tower at night, a banner and a flickering torch), **1920s** (art deco gold), **Sci-fi** (a starship hull with blinking lights and a ringed planet), **Eldritch altar** (candles on an old stone altar, glowing sigils, things rising from below), **Cyberpunk** (neon towers in the rain), **Second World War** (searchlights over a bombed street, sandbags and planes), **Wild West** (a saloon at sunset, a turning windmill, tumbleweed), **High seas** (a ship's sails under the moon, rolling waves), **Gothic** (a graveyard by gaslight, bats and fog), **Wasteland** (ruined towers, a rusted car, a burning barrel) or **1980s countryside** (fields, pylons, a cooling tower and strange machines at dusk). It goes with your login. Anyone who has asked their device for less motion gets it standing still.
 
 ### Dice and token designers on your account
 
