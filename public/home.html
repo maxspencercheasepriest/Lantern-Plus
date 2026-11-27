@@ -75,6 +75,8 @@
           <button type="button" role="menuitem" id="btn-notes">🔔 Notifications <span class="menu-count" id="menu-notes-count" hidden></span></button>
           <a role="menuitem" href="#" id="menu-profile">🪪 Your profile</a>
           <a role="menuitem" href="#account" id="menu-account">👤 Account</a>
+          <a role="menuitem" href="#dice" id="menu-dice">🎲 Dice designer</a>
+          <a role="menuitem" href="#tokens" id="menu-tokens">🪙 Token designer</a>
           <label role="menuitem" class="menu-file">📷 Change photo<input type="file" id="me-photo" accept="image/*" hidden></label>
           <button type="button" role="menuitem" data-menu="password">🔑 Change password</button>
           <button type="button" role="menuitem" id="btn-admin" hidden>👥 People</button>
@@ -186,6 +188,18 @@
     <!-- someone's profile (#u/Name) -->
     <main class="dash-main page profile-page" data-pagebox="profile" hidden>
       <div id="person"></div>
+    </main>
+
+    <!-- the designers (home-designers.js, mounting the core's) -->
+    <main class="dash-main page designer-page" data-pagebox="dice" hidden>
+      <div class="page-head"><h1>Dice designer</h1></div>
+      <p class="muted" id="dice-everywhere"></p>
+      <div id="dice-designer-box" class="designer-box"></div>
+    </main>
+    <main class="dash-main page designer-page" data-pagebox="tokens" hidden>
+      <div class="page-head"><h1>Token designer</h1></div>
+      <p class="muted">Make tokens from your pictures: a rim in any material you’ve unlocked, trim, a glow and a name plate.</p>
+      <div id="token-designer-box" class="designer-box"></div>
     </main>
 
     <!-- your account -->

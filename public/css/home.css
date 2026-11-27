@@ -313,3 +313,8 @@ a.person-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .pp-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pp-chips .pp-follows { background: transparent; border-color: transparent; padding-left: 2px; }
 .prof-streak { color: #f2a33a; }
+.designer-page .designer-box { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.designer-page .dd-preview { height: 220px; }
+.designer-box form.dd-save, .designer-box form.td-save { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; }
+.designer-box form.dd-save input, .designer-box form.td-save input { flex: 1; min-width: 140px; width: auto; }
+.designer-box form.dd-save button, .designer-box form.td-save button { width: auto; flex: none; }

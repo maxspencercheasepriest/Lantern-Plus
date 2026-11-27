@@ -177,6 +177,10 @@ export class Accounts {
   setDiceSeen(name, list) { const u = this.user(name); if (!u) return; u.diceSeen = list; this.save(); }
   /** Your saved dice sets (the core's dice designer cleans them before they get here). */
   setDiceSets(name, list) { const u = this.user(name); if (!u) return; u.diceSets = Array.isArray(list) ? list.slice(0, 12) : []; this.save(); }
+  /** Your dice in any game where you haven't picked some there (from the dice designer on your account). */
+  setDiceDefault(name, style) { const u = this.user(name); if (!u) return; if (style) u.diceDefault = style; else delete u.diceDefault; this.save(); }
+  /** Your tokens from the token designer (cleaned by the core's tokenstyle.js before they get here). */
+  setTokens(name, list) { const u = this.user(name); if (!u) return; u.tokens = Array.isArray(list) ? list.slice(0, 40) : []; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */
   avatars() {
     return Object.fromEntries(Object.values(this.data.users).filter((u) => u.avatar).map((u) => [u.name, u.avatar]));

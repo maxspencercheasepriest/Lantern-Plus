@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readCookie, sessionCookie, NOTE_KINDS } from './accounts.js';
 import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
@@ -12,6 +13,12 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard } from './forum.js';
 import { pollScores } from './schedule.js';
 import { streakOf } from './seasons.js';
+
+const HERE_R = path.dirname(fileURLToPath(import.meta.url));
+// the core's dice and token designs (shared/), next to its server.js: app/ in a package, core/ in this repo
+const coreShared = (f) => [path.join(HERE_R, '..', '..', 'shared', f), path.join(HERE_R, '..', 'core', 'shared', f)].find((x) => fs.existsSync(x));
+const DS = await import(pathToFileURL(coreShared('dicestyle.js')).href);
+const TS = await import(pathToFileURL(coreShared('tokenstyle.js')).href);
 
 export function mountRoutes(core, plus) {
   const {
@@ -748,6 +755,43 @@ export function mountRoutes(core, plus) {
     dropOldPhoto(accounts.setAvatar(req.user.name, null));
     res.json({ ok: true });
   });
+  // ---------- the designers on your account: your dice everywhere, dice sets, tokens ----------
+  const designUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+  app.post('/api/me/upload', signedIn, (req, res, next) => designUpload.single('file')(req, res, (err) => (err ? res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That picture is too big (10 MB at most)' : "That picture didn't upload" }) : next())), (req, res) => {
+    const kind = req.file && photoKind(req.file.buffer);
+    if (!kind) return res.status(400).json({ error: 'Choose a picture (JPEG, PNG or WebP)' });
+    const name = `${crypto.randomBytes(12).toString('hex')}.${kind}`;
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    fs.writeFileSync(path.join(UPLOAD_DIR, name), req.file.buffer);
+    res.json({ url: `/uploads/${name}` });
+  });
+  const lockedFor = (u) => (progressOf ? progressOf(u).locked : {});
+  app.get('/api/me/designs', signedIn, (req, res) => {
+    const u = req.user;
+    res.set('Cache-Control', 'no-cache').json({
+      dice: DS.cleanDiceStyle(u.diceDefault) || null, sets: DS.cleanDiceSets(u.diceSets), tokens: TS.cleanTokenLib(u.tokens), locked: lockedFor(u),
+    });
+  });
+  app.post('/api/me/dice', ...body, signedIn, (req, res) => {
+    const style = req.body?.style == null ? null : DS.cleanDiceStyle(req.body.style);
+    if (req.body?.style != null && !style) return res.status(400).json({ error: "Those dice don't look right — pick a colour and try again" });
+    const locked = lockedFor(req.user);
+    const m = style && DS.materialsIn(style).find((k) => locked[k]);
+    if (m) return res.status(400).json({ error: `${DS.FINISHES[m].label} isn't unlocked yet: ${locked[m]}` });
+    accounts.setDiceDefault(req.user.name, style);
+    res.json({ style });
+  });
+  app.post('/api/me/dice-sets', ...body, signedIn, (req, res) => {
+    const sets = DS.cleanDiceSets(req.body?.sets);
+    accounts.setDiceSets(req.user.name, sets);
+    res.json({ sets });
+  });
+  app.post('/api/me/tokens', ...body, signedIn, (req, res) => {
+    const tokens = TS.cleanTokenLib(req.body?.tokens);
+    accounts.setTokens(req.user.name, tokens);
+    res.json({ tokens });
+  });
+
   app.get('/api/avatars', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ avatars: accounts.avatars() }));
 
   app.get('/api/games/:room', ...manager, (req, res) => {

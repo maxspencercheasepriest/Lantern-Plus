@@ -510,3 +510,26 @@ test('ACCOUNTS=1: following someone — their profile, a notification for them, 
   assert.ok(!(await b.req('/api/me/notifications')).data.items.some((i) => i.kind === 'following'), 'and stop hearing when they unfollow');
   assert.ok('streak' in (await a.req('/api/me/games')).data);
 });
+
+test('ACCOUNTS=1: the designers on your account — your dice everywhere, sets and tokens, locked materials refused', async () => {
+  const a = browser('198.51.100.95');
+  assert.equal((await a.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  const d0 = (await a.req('/api/me/designs')).data;
+  assert.equal(d0.dice, null);
+  assert.ok(d0.locked.void, 'what you still have to earn');
+  assert.match((await a.req('/api/me/dice', { style: { body: '#000000', finish: 'pearl', overlay: 'void' } })).data.error, /Void isn't unlocked yet/);
+  assert.equal((await a.req('/api/me/dice', { style: { body: '#3355aa', finish: 'pearl' } })).data.style.finish, 'pearl');
+  assert.equal((await a.req('/api/me/dice-sets', { sets: [{ id: 'every123', name: 'Everyday', style: { body: '#3355aa' } }] })).data.sets.length, 1);
+  const pic = '/uploads/0123456789abcdef0123.png';
+  assert.equal((await a.req('/api/me/tokens', { tokens: [{ id: 'tok12345', name: 'Me', image: pic, design: { rim: 'metal' } }, { id: 'bad', image: 'x' }] })).data.tokens.length, 1);
+  const d1 = (await a.req('/api/me/designs')).data;
+  assert.deepEqual([d1.dice.finish, d1.sets[0].name, d1.tokens[0].name], ['pearl', 'Everyday', 'Me']);
+  // at a table where you haven't picked dice, they're your account's
+  const s = a.socket();
+  try {
+    const style = new Promise((r) => s.once('dice:style', r));
+    assert.ok((await emit(s, 'join', { room: 'thaw' })).ok);
+    assert.equal((await style)?.finish, 'pearl');
+    assert.equal((await emit(s, 'tokens:get', {})).tokens[0].name, 'Me', 'and your tokens are at the table too');
+  } finally { s.close(); }
+});

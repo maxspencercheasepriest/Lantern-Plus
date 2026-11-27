@@ -67,6 +67,10 @@ On **Your games**, click the round picture by your name (or **Change photo**) an
 
 **Events.** **Events** in the top menu is the server's calendar of one-offs: a one-shot, a games night, a convention slot. Anyone can post one with a date, a number of seats, the game system, how long it'll be and what to expect. Others **Take a seat**; once it's full they join a waiting list, and move up if someone drops out. People who like that game system (on their Account page) hear about new events in Notifications, and everyone signed up is reminded as it gets close. When you're ready, **Make it a game** creates the game with you as GM, everyone with a seat as a player, and the event's date as its first session.
 
+### Dice and token designers on your account
+
+Your photo menu has **🎲 Dice designer** and **🪙 Token designer**: the same designers as at the table, saved to your account. The dice you design there are your dice in every game where you haven't picked others at the table. Saved dice sets and tokens go with your login, so they're in the Dice tab and the Token designer at any table too. Only materials you've unlocked can be used.
+
 ### Following, streaks, and dice for GMs and seasons
 
 **Follow** someone from their profile and you'll hear (in Notifications) when they publish or update a module, post an event or open a game to new players. They hear that you've followed them. Profiles show followers and following.

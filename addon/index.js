@@ -171,6 +171,13 @@ export function lanternPlus(opts = {}) {
       get: (name) => accounts?.user(name)?.diceSets || [],
       set: (name, list) => accounts?.setDiceSets(name, list),
     },
+    /** Tokens from the core's token designer, kept with your login. */
+    tokens: {
+      get: (name) => accounts?.user(name)?.tokens || [],
+      set: (name, list) => accounts?.setTokens(name, list),
+    },
+    /** The dice you chose on your account: used in any game where you haven't picked dice there. */
+    defaultDice: (name) => accounts?.user(name)?.diceDefault || null,
 
     /** The character vault's socket events, and the end-of-session wrap-up. */
     socket({ socket, guard, ok, me, room, core }) {
