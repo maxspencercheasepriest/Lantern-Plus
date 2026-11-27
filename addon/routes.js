@@ -418,6 +418,47 @@ export function mountRoutes(core, plus) {
       } catch (e) { fail400(res, e); } finally { fs.rm(req.file.path, { force: true }, () => {}); }
     });
 
+  // ---------- notifications: games coming up, updates, dice unlocked, reviews, join requests and answers ----------
+  const DICE_LABEL = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes' };
+  function notesFor(user) {
+    const now = Date.now(), items = [];
+    progressOf(user); // logs any dice earned since last time
+    const fresh = accounts.user(user.name) || user;
+    // sessions in the next two weeks (they count as new from two days before)
+    for (const room of Object.keys(fresh.games)) {
+      const g = gameSummary(room, fresh);
+      const when = Date.parse(g.nextSession || '');
+      if (!(when > now - 3 * 3600e3 && when < now + 14 * 86400e3)) continue;
+      items.push({ kind: 'game', at: when - 2 * 86400e3, when: g.nextSession, title: g.title || room, room });
+    }
+    // new versions of modules in your library
+    for (const m of modules.libraryOf(fresh.name)) {
+      if (m.update) items.push({ kind: 'update', at: m.updated || m.published || now, title: m.title, module: m.id, version: m.version });
+    }
+    // dice you've earned
+    for (const d of fresh.diceLog || []) items.push({ kind: 'dice', at: d.at, title: DICE_LABEL[d.finish] || d.finish, finish: d.finish });
+    // reviews of your modules
+    for (const m of Object.values(modules.mods)) {
+      if (m.author !== fresh.name || m.origin) continue;
+      for (const r of m.reviews || []) if (r.by !== fresh.name) items.push({ kind: 'review', at: r.at, title: m.title, module: m.id, by: r.by, stars: r.stars, text: String(r.text || '').slice(0, 140) });
+    }
+    // people asking to join games you run, and answers to your own requests
+    for (const [room, role] of Object.entries(fresh.games)) {
+      if (role !== 'gm') continue;
+      for (const r of lfg.requestsFor(room)) if (r.status === 'pending') items.push({ kind: 'request', at: r.at, title: gameSummary(room, fresh).title || room, room, by: r.name });
+    }
+    for (const r of lfg.requestsBy(fresh.name)) {
+      if (r.decided && (r.status === 'accepted' || r.status === 'declined')) items.push({ kind: 'answer', at: r.decided, title: gameSummary(r.room, fresh).title || r.room, room: r.room, status: r.status });
+    }
+    const read = fresh.notesRead || 0;
+    const recent = items.filter((i) => i.kind !== 'game').sort((a, b) => b.at - a.at).slice(0, 40);
+    const games = items.filter((i) => i.kind === 'game').sort((a, b) => Date.parse(a.when) - Date.parse(b.when));
+    const all = [...games, ...recent].map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
+    return { items: all, unread: all.filter((i) => i.unread).length };
+  }
+  app.get('/api/me/notifications', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json(notesFor(req.user)));
+  app.post('/api/me/notifications/read', jsonOnly, signedIn, (req, res) => { accounts.markNotesRead(req.user.name); res.json({ ok: true }); });
+
   // ---------- profile photos ----------
   // The browser crops and shrinks the photo first (and that drops a phone photo's location), so they're small.
   const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });

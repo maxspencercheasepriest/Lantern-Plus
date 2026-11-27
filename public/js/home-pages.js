@@ -227,5 +227,6 @@ export function initPages(k) {
       api('/api/my-library').then((d) => { $('#lib-dot').hidden = !d.modules.some((m) => m.update); }).catch(() => {});
     },
     show,
+    openModule,
   };
 }

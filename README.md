@@ -61,6 +61,18 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Notifications
+
+Click your picture on **Your games** (or the 🔔 at the top, which shows how many are new) for what's happened:
+
+- **Coming up:** your games with a session in the next two weeks, with **Launch**.
+- **Updates:** a new version of a module in your library.
+- **Dice unlocked:** each material as you earn it.
+- **Reviews:** someone reviewed one of your modules.
+- **Asking to join:** someone wants a seat in a game you run (**Answer** opens Players & invites), and answers to your own requests.
+
+Opening the list marks everything as seen.
+
 ### Earned dice
 
 Everyone has the everyday dice finishes (gloss, matte, metal, glass, pearl). The fifteen materials are earned by playing on this server, counted from your account:

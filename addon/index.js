@@ -35,7 +35,11 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
 export function lanternPlus(opts = {}) {
   let accounts, modules, vault, lfg, stopBackups, quickTunnel, coreRef;
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
-  const progressOf = (u) => diceProgress(u, modules?.creatorStats(u.name) || {});
+  const progressOf = (u) => {
+    const p = diceProgress(u, modules?.creatorStats(u.name) || {});
+    accounts?.logDice(u.name, p.unlocked); // when each was earned, for the notifications list
+    return p;
+  };
   /** Tell someone at a table straight away when they've earned new dice (otherwise they hear when they next join). */
   const announceDice = (name) => {
     const u = accounts?.user(name);

@@ -89,7 +89,8 @@ body.home { overflow: auto; height: auto; min-height: 100%; }
 .avatar { overflow: hidden; }
 .avatar.photo { color: transparent; background-size: cover; background-position: center; }
 .avatar-pick { cursor: pointer; position: relative; }
-.avatar-pick:hover::after { content: '📷'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; background: rgba(0, 0, 0, .45); color: #fff; }
+.avatar-pick { border: 0; padding: 0; overflow: visible; }
+.avatar-pick:hover { outline: 2px solid var(--amber, #e8a33d); outline-offset: 2px; }
 .photo-links { display: flex; gap: 10px; margin-top: 3px; font-size: 12px; }
 .photo-links .linkish { cursor: pointer; }
 .mini-avatar { width: 22px; height: 22px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; font: 600 11px var(--sans); color: #1a1205; background: var(--amber, #e8a33d) center / cover; vertical-align: middle; margin-right: 6px; }
@@ -163,3 +164,18 @@ body.home { overflow: auto; height: auto; min-height: 100%; }
 .lfg-fields .inline label { display: grid; gap: 4px; }
 
 .dice-next { margin: 4px 0 10px; }
+
+/* notifications */
+.bell { position: relative; }
+.notes-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red, #d9534f); color: #fff; font: 600 11px/18px var(--sans); text-align: center; }
+.avatar .notes-count { top: -2px; right: -4px; }
+.notes { display: grid; gap: 6px; padding-top: 6px; max-height: 70vh; overflow: auto; }
+.notes h3 { margin: 10px 0 2px; font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.note-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.note-item.unread { border-color: var(--amber, #e8a33d); }
+.note-item .ico { font-size: 18px; line-height: 1.2; flex: none; width: 22px; text-align: center; }
+.note-item .body { flex: 1; min-width: 0; }
+.note-item .body p { margin: 0; }
+.note-item .when { font-size: 12px; color: var(--muted); }
+.note-item .btn { flex: none; align-self: center; }
+.notes .empty { padding: 20px 4px; text-align: center; }

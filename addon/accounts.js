@@ -83,6 +83,21 @@ export class Accounts {
     this.save();
     return old;
   }
+  /** Dice materials newly earned, with when: for the notifications list. Returns the ones added. */
+  logDice(name, finishes) {
+    const u = this.user(name);
+    if (!u) return [];
+    u.diceLog ||= [];
+    const have = new Set(u.diceLog.map((d) => d.finish));
+    const add = finishes.filter((f) => !have.has(f));
+    if (!add.length) return [];
+    const at = this.now();
+    for (const f of add) u.diceLog.push({ finish: f, at });
+    this.save();
+    return add;
+  }
+  /** Notifications: everything older than this has been seen. */
+  markNotesRead(name) { const u = this.user(name); if (!u) return; u.notesRead = this.now(); this.save(); }
   /** The dice materials someone has been told about (so each unlock is announced once). */
   setDiceSeen(name, list) { const u = this.user(name); if (!u) return; u.diceSeen = list; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */

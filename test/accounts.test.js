@@ -311,3 +311,27 @@ test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay loc
     assert.deepEqual((await again).fresh, []);
   } finally { s2.close(); }
 });
+
+test('ACCOUNTS=1: notifications — games coming up, dice unlocked, and read marks them seen', async () => {
+  const gm = browser('198.51.100.41');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await browser('198.51.100.42').req('/api/me/notifications')).status, 401);
+  // schedule the next session of a game Flick runs for tomorrow
+  const s = gm.socket();
+  try {
+    assert.ok((await emit(s, 'join', { room: 'thaw' })).ok);
+    const tomorrow = new Date(Date.now() + 26 * 3600e3).toISOString();
+    assert.ok((await emit(s, 'page:update', { title: 'Thaw', nextSession: tomorrow })).ok);
+  } finally { s.close(); }
+  await new Promise((r) => setTimeout(r, 1300)); // the game saves
+  let n = (await gm.req('/api/me/notifications')).data;
+  const game = n.items.find((i) => i.kind === 'game' && i.room === 'thaw');
+  assert.ok(game, 'the session tomorrow is listed');
+  assert.equal(game.unread, true, 'within two days, so it counts as new');
+  assert.ok(n.items.some((i) => i.kind === 'dice' && i.finish === 'iron'), 'dice earned are listed');
+  assert.ok(n.unread >= 2);
+  assert.equal((await gm.req('/api/me/notifications/read', {})).status, 200);
+  n = (await gm.req('/api/me/notifications')).data;
+  assert.equal(n.unread, 0, 'read: nothing new');
+  assert.ok(n.items.length >= 2, 'still listed');
+});

@@ -66,6 +66,7 @@
         <a href="#lfg" data-page="lfg">Looking for group</a>
       </nav>
       <span class="grow"></span>
+      <button class="btn ghost bell" id="btn-notes" title="Notifications" aria-label="Notifications">🔔<span class="notes-count" id="notes-count" hidden></span></button>
       <button class="btn ghost" id="btn-admin" hidden>People</button>
       <button class="btn ghost" id="btn-logout">Log out</button>
     </header>
@@ -88,7 +89,7 @@
       <aside class="profile">
         <div class="profile-card">
           <div class="profile-top">
-            <label class="avatar avatar-pick" id="me-avatar" title="Choose a profile photo"><input type="file" id="me-photo" accept="image/*" hidden></label>
+            <button type="button" class="avatar avatar-pick" id="me-avatar" title="Your notifications"><span class="notes-count" id="me-notes-count" hidden></span></button>
             <div><strong id="me-name"></strong><div class="muted small" id="me-role"></div>
               <div class="photo-links"><label class="linkish">Change photo<input type="file" id="me-photo-2" accept="image/*" hidden></label>
               <button type="button" class="linkish" id="me-photo-remove" hidden>Remove</button></div></div>
@@ -215,6 +216,11 @@
       <ul id="lfg-requests" class="rows"></ul>
     </section>
     <p class="error" id="dlg-game-error" role="alert"></p>
+  </dialog>
+
+  <dialog id="dlg-notes" class="dlg">
+    <form method="dialog" class="dlg-head"><h2>Notifications</h2><button class="btn ghost" aria-label="Close">✕</button></form>
+    <div id="notes-list" class="notes"></div>
   </dialog>
 
   <dialog id="dlg-password" class="dlg">

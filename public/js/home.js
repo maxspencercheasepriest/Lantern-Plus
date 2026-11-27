@@ -163,6 +163,7 @@ async function showDash() {
   $('#btn-admin').hidden = !me.admin;
   await loadGames();
   pages.start();
+  loadNotes();
 }
 
 // the profile panel: who you are, since when, and how long you've played
@@ -467,11 +468,61 @@ async function choosePhoto(e) {
     toast('Photo saved — everyone sees it next to your name');
   } catch (err) { toast(err.message, true); }
 }
-$('#me-photo').onchange = choosePhoto;
 $('#me-photo-2').onchange = choosePhoto;
 $('#me-photo-remove').onclick = async () => {
   try { await api('/api/me/avatar/delete', {}); me.avatar = null; paintAvatar($('#me-avatar'), me); $('#me-photo-remove').hidden = true; } catch (err) { toast(err.message, true); }
 };
+
+// ---------- notifications ----------
+const ICON = { game: '🗓', update: '⬆️', dice: '🎲', review: '★', request: '✋', answer: '✉️' };
+const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const dayWord = (iso) => {
+  const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
+  return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+};
+let notes = { items: [], unread: 0 };
+function showCount() {
+  for (const id of ['#notes-count', '#me-notes-count']) { $(id).hidden = !notes.unread; $(id).textContent = notes.unread > 9 ? '9+' : notes.unread; }
+}
+async function loadNotes() {
+  try { notes = await api('/api/me/notifications'); showCount(); } catch { /* try again later */ }
+}
+function noteHtml(i, n) {
+  const stars = (k) => '★'.repeat(k) + '☆'.repeat(5 - k);
+  const line = {
+    game: () => `<p><b>${esc(i.title)}</b> — ${esc(dayWord(i.when))}</p><p class="when">${esc(fmtWhen(i.when))}</p>`,
+    update: () => `<p><b>${esc(i.title)}</b> has a new version (v${i.version})</p>`,
+    dice: () => `<p>New dice unlocked: <b>${esc(i.title)}</b></p><p class="when">Pick it at the table: Dice ▸ Your dice</p>`,
+    review: () => `<p><b>${esc(i.by)}</b> reviewed <b>${esc(i.title)}</b> <span class="stars-text">${stars(i.stars)}</span></p>${i.text ? `<p class="when">“${esc(i.text)}”</p>` : ''}`,
+    request: () => `<p><b>${esc(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
+    answer: () => `<p>${i.status === 'accepted' ? `You're in <b>${esc(i.title)}</b>` : `Your request to join <b>${esc(i.title)}</b> wasn't accepted this time`}</p>`,
+  }[i.kind]();
+  const action = {
+    game: `<a class="btn small-btn" href="${playUrl(i.room)}">Launch</a>`,
+    update: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
+    review: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
+    request: `<button class="btn ghost small-btn" data-manage-game="${esc(i.room)}">Answer</button>`,
+    answer: i.status === 'accepted' ? `<a class="btn small-btn" href="${playUrl(i.room)}">Launch</a>` : '',
+  }[i.kind] || '';
+  return `<div class="note-item${i.unread ? ' unread' : ''}" data-n="${n}"><span class="ico">${ICON[i.kind]}</span>
+    <div class="body">${line}${i.kind === 'game' ? '' : `<p class="when">${esc(ago(i.at))}</p>`}</div>${action}</div>`;
+}
+async function openNotes() {
+  await loadNotes();
+  const games = notes.items.filter((i) => i.kind === 'game'), rest = notes.items.filter((i) => i.kind !== 'game');
+  $('#notes-list').innerHTML = !notes.items.length ? '<p class="empty muted">Nothing new. Games coming up, module updates, dice you unlock, reviews and join requests show here.</p>'
+    : `${games.length ? `<h3>Coming up</h3>${games.map(noteHtml).join('')}` : ''}${rest.length ? `<h3>Recent</h3>${rest.map(noteHtml).join('')}` : ''}`;
+  $('#dlg-notes').showModal();
+  if (notes.unread) { api('/api/me/notifications/read', {}).catch(() => {}); notes.unread = 0; showCount(); }
+}
+$('#btn-notes').onclick = openNotes;
+$('#me-avatar').onclick = openNotes;
+$('#notes-list').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-open-module]'), g = e.target.closest('[data-manage-game]');
+  if (m) { $('#dlg-notes').close(); location.hash = 'library'; pages.openModule(m.dataset.openModule); }
+  if (g) { $('#dlg-notes').close(); openGame(g.dataset.manageGame); }
+});
+setInterval(() => { if (me && !document.hidden) loadNotes(); }, 120e3);
 
 // ---------- password ----------
 $('#btn-password').onclick = () => { $('#password-form').reset(); $('#password-error').textContent = ''; $('#dlg-password').showModal(); };
