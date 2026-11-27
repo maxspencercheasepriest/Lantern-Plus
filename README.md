@@ -83,6 +83,18 @@ Everyone has the everyday dice finishes (gloss, matte, metal, glass, pearl). The
 | 14 | Void | 200 hours |
 | 15 | The First Dice | 300 hours |
 
+And seven creator materials, for making modules:
+
+| Material | Unlocks |
+|---|---|
+| Wood | add someone's module to your library |
+| Stone | publish a module |
+| Gold leaf | publish an update to one of your modules |
+| Ivory | get your first review |
+| Galaxy | publish 3 modules |
+| Molten | get 5 reviews of your modules |
+| Runes | have your modules in 10 people's libraries |
+
 You get a "New dice unlocked!" message at the table the moment you earn one (or next time you join, if it happened elsewhere). Locked materials show in **Dice → Your dice** with how far you've got, and your profile on **Your games** shows the next one. The ladder is `LADDER` in `addon/diceunlocks.js`. In the free desktop app, every material is unlocked.
 
 ### Marketplace and library

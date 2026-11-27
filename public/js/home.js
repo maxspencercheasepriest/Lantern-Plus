@@ -166,7 +166,7 @@ async function showDash() {
 }
 
 // the profile panel: who you are, since when, and how long you've played
-const DICE_NAMES = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice' };
+const DICE_NAMES = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes' };
 function renderProfile(games, dice) {
   if (dice) {
     $('#me-dice').textContent = `${dice.unlocked} of ${dice.of} materials`;

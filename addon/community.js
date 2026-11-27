@@ -220,6 +220,23 @@ export class Modules {
       return m && { ...this.card(m, user), added: e.added };
     }).filter(Boolean).sort((a, b) => (b.update - a.update) || a.title.localeCompare(b.title));
   }
+  /**
+   * What someone has done as a creator, for the earned dice: modules they published here (not imports), updates to
+   * them, reviews others gave them, modules in their own library (not theirs) and other people's libraries holding theirs.
+   */
+  creatorStats(name) {
+    const mine = Object.values(this.mods).filter((m) => m.author === name && !m.origin);
+    const ids = new Set(mine.map((m) => m.id));
+    let inOthers = 0;
+    for (const [user, lib] of Object.entries(this.libs)) if (user !== name) for (const id of Object.keys(lib)) if (ids.has(id)) inOthers++;
+    return {
+      published: mine.length,
+      updates: mine.reduce((a, m) => a + Math.max(0, (m.version || 1) - 1), 0),
+      reviews: mine.reduce((a, m) => a + (m.reviews || []).filter((r) => r.by !== name).length, 0),
+      library: Object.keys(this.libs[name] || {}).filter((id) => !ids.has(id)).length,
+      inOthers,
+    };
+  }
   /** Seen the latest version: the "update" note goes away. */
   seen(user, id) {
     const e = this.libs[user]?.[id];

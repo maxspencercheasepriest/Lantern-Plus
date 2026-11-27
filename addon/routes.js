@@ -7,14 +7,14 @@ import crypto from 'node:crypto';
 import { readCookie, sessionCookie } from './accounts.js';
 import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
-import { diceProgress, LADDER } from './diceunlocks.js';
+import { LADDER } from './diceunlocks.js';
 
 export function mountRoutes(core, plus) {
   const {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION } = plus;
+  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -176,7 +176,7 @@ export function mountRoutes(core, plus) {
       others = [...ids].filter((id) => !req.user.games[id]).map((id) => ({ ...gameSummary(id, req.user), gms: accounts.membersOf(id).filter((m) => m.role === 'gm').map((m) => m.name) }))
         .sort((a, b) => b.played - a.played);
     }
-    const d = diceProgress(req.user);
+    const d = progressOf(req.user);
     res.json({ user: accounts.publicUser(req.user), games, others, dice: { unlocked: d.unlocked.length, of: LADDER.length, next: d.next } });
   });
 
@@ -250,6 +250,7 @@ export function mountRoutes(core, plus) {
     try {
       if (req.body?.on === false) modules.removeFromLibrary(req.user.name, m.id); else modules.addToLibrary(req.user.name, m.id);
       res.json({ inLibrary: modules.inLibrary(req.user.name, m.id) });
+      announceDice(req.user.name); announceDice(m.author); // dice: a library add counts for both
     } catch (e) { fail400(res, e); }
   });
   app.post('/api/modules/:id/seen', ...body, signedIn, (req, res) => { modules.seen(req.user.name, req.params.id); res.json({ ok: true }); });
@@ -259,6 +260,7 @@ export function mountRoutes(core, plus) {
       if (req.body?.remove) modules.deleteReview(m.id, req.user.admin && req.body.by ? String(req.body.by) : req.user.name);
       else modules.review(m.id, req.user.name, req.body?.stars, req.body?.text);
       res.json({ module: modules.detail(m.id, req.user.name) });
+      if (!req.body?.remove) announceDice(m.author); // dice: reviews count for the author
     } catch (e) { fail400(res, e); }
   });
   app.post('/api/modules/:id/withdraw', ...body, signedIn, (req, res) => {
@@ -312,6 +314,7 @@ export function mountRoutes(core, plus) {
       });
       log(`  ${req.user.name} published "${m.title}" (version ${m.version}, ${m.visibility})`);
       res.json({ module: modules.card(m, req.user.name) });
+      announceDice(m.author); // dice: publishing and updates count
     } catch (e) { fail400(res, e); }
   });
   // export: a .lantern file to give to another Lantern server

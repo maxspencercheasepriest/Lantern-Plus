@@ -1,7 +1,14 @@
-// Earned dice: the materials in the core's Dice tab (stone, wood, bone…) unlock as you play on this server.
-// Counted from your account: games you're in and hours at the table. Pure, so the ladder is easy to test and change.
+// Earned dice: the materials in the core's Dice tab unlock as you play on this server, and the creator materials as
+// you publish modules, update them and get reviews. Counted from your account and the marketplace. Pure, so the
+// ladder is easy to test and change.
 
-/** In order. `games`: games you're in (as a player or GM); `hours`: time at any table. */
+/**
+ * In order. Each step needs one thing:
+ *   games: games you're in (as a player or GM) · hours: time at any table
+ *   library: modules you've added to your library · published: modules you've published here
+ *   updates: new versions of your modules · reviews: reviews other people gave your modules
+ *   inOthers: other people's libraries holding your modules
+ */
 export const LADDER = [
   { finish: 'iron', games: 1 },
   { finish: 'oak', games: 3 },
@@ -18,28 +25,51 @@ export const LADDER = [
   { finish: 'royal', hours: 150 },
   { finish: 'void', hours: 200 },
   { finish: 'first', hours: 300 },
+  // creator materials
+  { finish: 'wood', library: 1 },
+  { finish: 'stone', published: 1 },
+  { finish: 'goldleaf', updates: 1 },
+  { finish: 'ivory', reviews: 1 },
+  { finish: 'galaxy', published: 3 },
+  { finish: 'molten', reviews: 5 },
+  { finish: 'runes', inOthers: 10 },
 ];
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const hoursText = (h) => (h < 10 ? (Math.floor(h * 10) / 10).toString() : Math.floor(h).toString());
 
+/** How to earn a step, in words, with how far along you are. */
+function howTo(step, have) {
+  if (step.games != null) return step.games === 1 ? 'join your first game' : `be in ${plural(step.games, 'game')} (${have.games} so far)`;
+  if (step.hours != null) return `play ${plural(step.hours, 'hour')} (${hoursText(have.hours)} so far)`;
+  if (step.library != null) return step.library === 1 ? 'add a module to your library' : `add ${step.library} modules to your library (${have.library} so far)`;
+  if (step.published != null) return step.published === 1 ? 'publish a module' : `publish ${step.published} modules (${have.published} so far)`;
+  if (step.updates != null) return step.updates === 1 ? 'publish an update to one of your modules' : `publish ${step.updates} updates (${have.updates} so far)`;
+  if (step.reviews != null) return step.reviews === 1 ? 'get your first review' : `get ${step.reviews} reviews of your modules (${have.reviews} so far)`;
+  if (step.inOthers != null) return `have your modules in ${step.inOthers} people's libraries (${have.inOthers} so far)`;
+  return 'keep playing';
+}
+const KEYS = ['games', 'hours', 'library', 'published', 'updates', 'reviews', 'inOthers'];
+
 /**
  * Where someone is: { unlocked: [finish], locked: { finish: 'how to earn it' }, next: { finish, need } | null }.
- * `u` is an account (games, playMs).
+ * `u` is an account (games, playMs); `creator` is Modules.creatorStats(name) (left out: none of that yet).
  */
-export function diceProgress(u) {
-  const games = Object.keys(u?.games || {}).length;
-  const hours = (u?.playMs || 0) / 3600e3;
+export function diceProgress(u, creator = {}) {
+  const have = {
+    games: Object.keys(u?.games || {}).length,
+    hours: (u?.playMs || 0) / 3600e3,
+    library: 0, published: 0, updates: 0, reviews: 0, inOthers: 0,
+    ...creator,
+  };
   const unlocked = [], locked = {};
   for (const step of LADDER) {
-    if (step.games != null) {
-      if (games >= step.games) unlocked.push(step.finish);
-      else locked[step.finish] = step.games === 1 ? 'join your first game' : `be in ${plural(step.games, 'game')} (${games} so far)`;
-    } else if (hours >= step.hours) unlocked.push(step.finish);
-    else locked[step.finish] = `play ${plural(step.hours, 'hour')} (${hoursText(hours)} so far)`;
+    const key = KEYS.find((k) => step[k] != null);
+    if (have[key] >= step[key]) unlocked.push(step.finish);
+    else locked[step.finish] = howTo(step, have);
   }
   const n = LADDER.find((s) => !unlocked.includes(s.finish));
-  return { unlocked, locked, games, hours, next: n ? { finish: n.finish, need: locked[n.finish] } : null };
+  return { unlocked, locked, ...have, next: n ? { finish: n.finish, need: locked[n.finish] } : null };
 }
 
 /** What's newly earned since the account last heard (`seen`), and the list to remember next time. */

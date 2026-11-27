@@ -34,6 +34,20 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  */
 export function lanternPlus(opts = {}) {
   let accounts, modules, vault, lfg, stopBackups, quickTunnel, coreRef;
+  /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
+  const progressOf = (u) => diceProgress(u, modules?.creatorStats(u.name) || {});
+  /** Tell someone at a table straight away when they've earned new dice (otherwise they hear when they next join). */
+  const announceDice = (name) => {
+    const u = accounts?.user(name);
+    if (!u) return;
+    const atTable = [...(coreRef?.io?.sockets?.sockets?.values?.() || [])].filter((s) => s.data?.name === name);
+    if (!atTable.length) return;
+    const p = progressOf(u);
+    const { fresh, seen } = freshUnlocks(p, u.diceSeen);
+    if (!fresh.length) return;
+    accounts.setDiceSeen(name, seen);
+    for (const s of atTable) s.emit('dice:unlocks', { locked: p.locked, next: p.next, fresh });
+  };
   return {
     home: true, // "/" without a game goes to Your games
     clientScripts: ['/plus/js/plus.js'],
@@ -54,7 +68,7 @@ export function lanternPlus(opts = {}) {
       // our pages and browser files
       app.use('/plus', express.static(PUBLIC));
       for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
-      mountRoutes(core, { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION });
+      mountRoutes(core, { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf });
     },
 
     /** Who's joining: from their login, and only into a game that's theirs. */
@@ -69,22 +83,14 @@ export function lanternPlus(opts = {}) {
     /** Time at the table, onto the account; crossing a line on the dice ladder tells them at the table. */
     playTime(name, room, ms) {
       accounts?.addPlayTime(name, room, ms);
-      const u = accounts?.user(name);
-      if (!u) return;
-      const p = diceProgress(u);
-      const { fresh, seen } = freshUnlocks(p, u.diceSeen);
-      if (!fresh.length) return;
-      accounts.setDiceSeen(name, seen);
-      for (const s of coreRef?.io?.sockets?.sockets?.values?.() || []) {
-        if (s.data?.name === name) s.emit('dice:unlocks', { locked: p.locked, next: p.next, fresh });
-      }
+      announceDice(name);
     },
 
     /** Dice materials still to earn (the core's Dice tab), and any earned since they last joined a table. */
     diceUnlocks(name, { joining } = {}) {
       const u = accounts?.user(name);
       if (!u) return null;
-      const p = diceProgress(u);
+      const p = progressOf(u);
       const out = { locked: p.locked, next: p.next, fresh: [] };
       if (joining) {
         const { fresh, seen } = freshUnlocks(p, u.diceSeen);

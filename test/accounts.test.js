@@ -289,7 +289,7 @@ test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay loc
   const gm = browser('198.51.100.31');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
   const before = (await gm.req('/api/me/games')).data.dice;
-  assert.equal(before.of, 15);
+  assert.equal(before.of, 22);
   const s = gm.socket();
   try {
     const unlocks = new Promise((r) => s.once('dice:unlocks', r));
