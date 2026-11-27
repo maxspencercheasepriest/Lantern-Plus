@@ -278,3 +278,5 @@ a.person-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .linkbtn:hover { color: var(--text); }
 .freply { display: grid; gap: 8px; margin-top: 12px; }
 @media (max-width: 640px) { .fpost { flex-direction: column; } .fpost .who { width: auto; display: flex; gap: 8px; align-items: center; text-align: left; } .fpost .who .avatar { width: 32px; height: 32px; font-size: 14px; margin: 0; } }
+
+.pp-chips.kudos span { font-size: 14px; padding: 4px 12px; background: #2a2210; border-color: #6a5420; }

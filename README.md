@@ -61,6 +61,16 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### End of session: kudos and awards
+
+At the end of a game the GM presses **End session…** on the campaign page. Everyone at the table gets a short wrap-up:
+
+- **Kudos:** thank one other player with a tag: Great roleplay, Rules guru, Made me laugh, Brave choice, Team player, Great ideas or Kept us going. Kudos are positive only.
+- **MVP of the night**, **best moment** and **best death** (if there was one).
+- **Tonight's dice:** the luckiest and the cursed roller (by average d20 over the last six hours, three or more rolls).
+
+It closes when everyone has voted, when the GM presses **Close voting**, or after 15 minutes. The results pop up for everyone and go into the campaign log as *Session awards*. Kudos and MVP wins show on profiles, and earn the **MVP**, **Appreciated** (10 kudos) and **Generous** (give 10) achievements.
+
 ### Forum
 
 **Forum** in the top menu, for talking between sessions:
@@ -75,11 +85,12 @@ Threads have replies, reactions (👍 ❤️ 😂 🎲 😱 🐙), Markdown (**b
 
 Everyone has a profile: click a name or photo anywhere (Players & invites, People, join requests, reviews, a module's author, or the names at the top of the table) or **Your profile** in the menu under your photo. It shows their photo, about-me, the games they like, time at the table, sessions played and run, dice stats (rolls, natural 20s and 1s, average d20), their achievements, their dice collection and the modules they've published.
 
-There are 22 achievements, earned as you go and announced at the table the moment you get one (they're in Notifications too):
+There are 25 achievements, earned as you go and announced at the table the moment you get one (they're in Notifications too):
 
 - **Rolling:** First roll, Natural 20, Twenty twenties, Critical fumble, Cursed (three natural 1s in a row), Against the odds (01 on percentile dice), Doom (100), A thousand rolls
 - **Playing:** Pull up a chair, Regular (10 sessions of one game), Old hands (25), Tourist (3 systems), Polyglot (5), Marathon (100 hours)
 - **Running games:** Storyteller (5 sessions as GM), Maestro (25), Full table (5 or more players)
+- **At the table:** MVP, Appreciated (10 kudos), Generous (give 10 kudos)
 - **Making:** Author (publish a module), Acclaimed (a module rated 4★ by 3 or more people), Critic (review 3 modules)
 - **Collecting:** Collector (10 dice materials), Completionist (all of them)
 

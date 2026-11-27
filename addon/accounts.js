@@ -139,6 +139,16 @@ export class Accounts {
     this.rollSave.unref?.();
     return u.stats;
   }
+  /** A session's wrap-up: kudos received and given, and MVP wins (shown on profiles, and for achievements). */
+  recordWrapup({ kudos = [], mvp = [] }) {
+    for (const k of kudos) {
+      const to = this.user(k.to), from = this.user(k.from);
+      if (to) { to.kudos ||= {}; to.kudos[k.tag] = (to.kudos[k.tag] || 0) + 1; }
+      if (from) from.kudosGiven = (from.kudosGiven || 0) + 1;
+    }
+    for (const name of mvp) { const u = this.user(name); if (u) u.mvp = (u.mvp || 0) + 1; }
+    this.save();
+  }
   /** Achievements newly earned, with when. Returns the ones added. */
   logAchievements(name, ids) {
     const u = this.user(name);

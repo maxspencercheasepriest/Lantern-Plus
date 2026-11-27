@@ -15,6 +15,7 @@ import { startBackups, keepQuickTunnel } from './serveredition.js';
 import { mountRoutes } from './routes.js';
 import { diceProgress, freshUnlocks, LADDER } from './diceunlocks.js';
 import { ACHIEVEMENTS, achievementInput, earned } from './achievements.js';
+import { KUDOS, sessionDice, cleanVote, tally, resultsText } from './wrapup.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, '..', 'public');
@@ -36,6 +37,7 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  */
 export function lanternPlus(opts = {}) {
   let accounts, modules, vault, lfg, forum, stopBackups, quickTunnel, coreRef;
+  const wrapups = new Map(); // room → the open end-of-session vote
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
   const progressOf = (u) => {
     const p = diceProgress(u, modules?.creatorStats(u.name) || {});
@@ -80,6 +82,7 @@ export function lanternPlus(opts = {}) {
     const input = achievementInput({
       stats: u.stats, hours: (u.playMs || 0) / 3600e3, games: gamesOf(u), creator: modules?.creatorStats(u.name) || {},
       dice: { unlocked: dice.unlocked.length, total: LADDER.length },
+      table: { mvp: u.mvp || 0, kudosReceived: Object.values(u.kudos || {}).reduce((a, n) => a + n, 0), kudosGiven: u.kudosGiven || 0 },
     });
     const ids = earned(input);
     const fresh = accounts.logAchievements(u.name, ids);
@@ -156,8 +159,62 @@ export function lanternPlus(opts = {}) {
       return out;
     },
 
-    /** The character vault's socket events. */
+    /** The character vault's socket events, and the end-of-session wrap-up. */
     socket({ socket, guard, ok, me, room, core }) {
+      // ----- end of session: kudos, MVP, best moment and best death, tonight's dice -----
+      const people = (r) => [...new Set([...r.sockets].map((s) => s.data?.name).filter((n) => n && accounts.user(n)))];
+      const finish = (r) => {
+        const w = wrapups.get(r.id);
+        if (!w || w.done) return;
+        w.done = true;
+        clearTimeout(w.timer);
+        wrapups.delete(r.id);
+        const res = tally(w.votes);
+        const dice = sessionDice(r.chat, w.since);
+        accounts.recordWrapup(res);
+        // into the campaign log, where the session write-ups live
+        const page = (r.page = core.normalPage(r.page));
+        const d = new Date();
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (res.voters && page.log.length < 500) {
+          page.log.push({ id: core.uid(), title: `Session awards · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, date: day, text: resultsText(res, dice), by: w.by, at: Date.now(), replies: [] });
+          core.sendPage(r); core.save(r);
+        }
+        for (const s of r.sockets) s.emit('plus:wrapup:result', { id: w.id, ...res, dice });
+        for (const n of new Set([...w.players, ...res.kudos.map((k) => k.to)])) announceAchievements(n);
+      };
+      socket.on('plus:wrapup:start', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can end the session');
+        const r = room();
+        if (wrapups.has(r.id)) throw new Error('The wrap-up is already open');
+        const players = people(r);
+        if (players.length < 2) throw new Error('A wrap-up needs at least two people at the table');
+        const since = Date.now() - 6 * 3600e3; // tonight: the last six hours of rolls
+        const w = { id: core.uid(), by: me().name, players, votes: new Map(), since, done: false };
+        w.timer = setTimeout(() => finish(r), 15 * 60e3); // closes by itself after a quarter of an hour
+        w.timer.unref?.();
+        wrapups.set(r.id, w);
+        const dice = sessionDice(r.chat, since);
+        for (const s of r.sockets) s.emit('plus:wrapup', { id: w.id, players, kudos: KUDOS, dice, gm: w.by });
+        ok(ack, { id: w.id });
+      }));
+      socket.on('plus:wrapup:vote', guard((p, ack) => {
+        const r = room(), w = wrapups.get(r.id);
+        if (!w || w.id !== p.id) throw new Error('Voting has closed');
+        if (!w.players.includes(me().name)) throw new Error('Only people at the table when it started can vote');
+        w.votes.set(me().name, cleanVote(p, me().name, w.players));
+        for (const s of r.sockets) if (s.data?.isGM) s.emit('plus:wrapup:progress', { voted: w.votes.size, of: w.players.length });
+        ok(ack);
+        if (w.votes.size >= w.players.length) finish(r);
+      }));
+      socket.on('plus:wrapup:finish', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can close the voting');
+        const r = room();
+        if (!wrapups.has(r.id)) throw new Error('Voting has closed');
+        finish(r);
+        ok(ack);
+      }));
+
       socket.on('vault:list', guard((p, ack) => {
         ok(ack, { characters: vault.list(me().name).map(({ data, ...c }) => c) });
       }));

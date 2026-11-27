@@ -418,3 +418,36 @@ test('ACCOUNTS=1: the forum — server boards for everyone, game boards for play
   assert.equal((await gm.req(`/api/forum/t/${g}/${th.posts[0].id}/delete`, {})).data.removed, 'thread');
   await gm.req('/api/admin/settings', { openSignup: false });
 });
+
+test('ACCOUNTS=1: ending a session — votes, kudos onto profiles, awards into the campaign log', async () => {
+  const gm = browser('198.51.100.81'), pl = browser('198.51.100.82');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  await gm.req('/api/admin/settings', { openSignup: true });
+  assert.equal((await pl.req('/api/auth/register', { name: 'Wrapper', password: 'wrapper-pw', remember: false })).status, 200);
+  assert.equal((await gm.req('/api/games/thaw/members', { name: 'Wrapper', role: 'player' })).status, 200);
+  const gs = gm.socket(), ps = pl.socket();
+  try {
+    assert.ok((await emit(gs, 'join', { room: 'thaw' })).ok);
+    assert.ok((await emit(ps, 'join', { room: 'thaw' })).ok);
+    assert.match((await emit(ps, 'plus:wrapup:start', {})).error, /Only the GM/);
+    const opened = new Promise((r) => ps.once('plus:wrapup', r));
+    const started = await emit(gs, 'plus:wrapup:start', {});
+    assert.ok(started.ok, started.error);
+    const w = await opened;
+    assert.deepEqual(w.players.sort(), ['Flick', 'Wrapper']);
+    const result = new Promise((r) => gs.once('plus:wrapup:result', r));
+    assert.ok((await emit(ps, 'plus:wrapup:vote', { id: w.id, kudos: { to: 'Flick', tag: 'Great ideas' }, mvp: 'Flick', moment: 'The lighthouse' })).ok);
+    assert.ok((await emit(gs, 'plus:wrapup:vote', { id: w.id, kudos: { to: 'Wrapper', tag: 'Brave choice' }, mvp: 'Wrapper' })).ok);
+    const r = await result;
+    assert.deepEqual(r.mvp, ['Flick', 'Wrapper'], 'one vote each: they share it');
+    assert.equal(r.kudos.length, 2);
+    // into the campaign log
+    const page = await new Promise((res) => { gs.once('page', res); gs.emit('page:update', { lookingForPlayers: false }, () => {}); });
+    assert.ok(page.log.some((e) => /Session awards/.test(e.title) && /The lighthouse/.test(e.text)));
+  } finally { gs.close(); ps.close(); }
+  const prof = (await gm.req('/api/people/Wrapper')).data;
+  assert.deepEqual(prof.kudos, [{ tag: 'Brave choice', n: 1 }]);
+  assert.equal(prof.mvp, 1);
+  assert.ok(prof.achievements.find((a) => a.id === 'mvp').earned);
+  await gm.req('/api/admin/settings', { openSignup: false });
+});

@@ -133,3 +133,59 @@ addExt('campaign', {
   show: () => !!store.account,
   run: () => window.open(`/home.html#forum/b/${encodeURIComponent(`game:${store.room}`)}`, '_blank', 'noopener'),
 });
+
+// ---------- end of session: kudos, votes and tonight's dice ----------
+addExt('campaign', {
+  label: 'End session…',
+  title: 'Wrap up tonight: everyone gives a kudos and votes for MVP, best moment and best death',
+  show: ({ gm }) => gm && !!store.account,
+  run: () => call(socket, 'plus:wrapup:start', {}).catch((e) => toast(e.message, true)),
+});
+const diceLine = (d) => (d ? `${esc(d.name)} — average d20 ${d.avg} over ${d.d20} roll${d.d20 === 1 ? '' : 's'}` : '');
+socket.on('plus:wrapup', (w) => {
+  const win = openWindow('wrapup', { title: 'Session wrap-up', width: 440, height: 620 });
+  const others = w.players.filter((n) => n !== store.me);
+  const opts = (list) => list.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  win.body.innerHTML = `<form class="wrapup stack">
+    <p class="muted small">${esc(w.gm)} has ended the session. Thank someone and vote: the results go in the campaign log.</p>
+    ${w.dice.luckiest ? `<p class="small">🍀 Luckiest dice tonight: <b>${diceLine(w.dice.luckiest)}</b>${w.dice.unluckiest ? `<br>🕯️ Cursed dice: <b>${diceLine(w.dice.unluckiest)}</b>` : ''}</p>` : ''}
+    <fieldset><legend>Kudos</legend>
+      <label>Give one to <select name="to"><option value="">No one this time</option>${opts(others)}</select></label>
+      <div class="kudos-tags">${w.kudos.map((k, i) => `<label class="chip"><input type="radio" name="tag" value="${esc(k)}"${i ? '' : ' checked'}> ${esc(k)}</label>`).join('')}</div>
+    </fieldset>
+    <label>MVP of the night <select name="mvp"><option value="">Pass</option>${opts(others)}</select></label>
+    <label>Best moment <input name="moment" maxlength="200" placeholder="e.g. Rick talking the cultist down"></label>
+    <label>Best death <span class="muted small">(if there was one)</span><input name="death" maxlength="200" placeholder="e.g. Professor Lynch, eaten by the sea"></label>
+    <div class="row"><button class="btn primary" type="submit">Send my votes</button>${store.isGM ? '<button class="btn ghost" type="button" data-close-vote>Close voting</button>' : ''}</div>
+    <p class="muted small" data-progress></p>
+  </form>`;
+  const f = win.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await call(socket, 'plus:wrapup:vote', { id: w.id, kudos: f.to.value ? { to: f.to.value, tag: f.tag.value } : null, mvp: f.mvp.value, moment: f.moment.value, death: f.death.value });
+      f.querySelector('button[type=submit]').disabled = true;
+      f.querySelector('[data-progress]').textContent = 'Thanks! Waiting for everyone else…';
+    } catch (er) { toast(er.message, true); }
+  };
+  const close = f.querySelector('[data-close-vote]');
+  if (close) close.onclick = () => call(socket, 'plus:wrapup:finish', {}).catch((er) => toast(er.message, true));
+});
+socket.on('plus:wrapup:progress', ({ voted, of }) => {
+  const el = document.querySelector('.wrapup [data-progress]');
+  if (el) el.textContent = `${voted} of ${of} have voted. It closes by itself when everyone has, or after 15 minutes.`;
+});
+socket.on('plus:wrapup:result', (r) => {
+  const win = openWindow('wrapup', { title: 'Session wrap-up', width: 440, height: 620 });
+  const mine = r.kudos.filter((k) => k.to === store.me);
+  win.body.innerHTML = `<div class="wrapup stack">
+    <h3>Tonight's awards</h3>
+    ${r.mvp.length ? `<p class="big">🥇 MVP: <b>${r.mvp.map(esc).join(' and ')}</b></p>` : ''}
+    ${mine.length ? `<p>💐 You got kudos: ${mine.map((k) => `<b>${esc(k.tag)}</b> from ${esc(k.from)}`).join(', ')}</p>` : ''}
+    ${r.moments.length ? `<p><b>Best moments</b></p><ul>${r.moments.map((m) => `<li>${esc(m.text)} <span class="muted small">(${esc(m.by)})</span></li>`).join('')}</ul>` : ''}
+    ${r.deaths.length ? `<p><b>Best deaths</b></p><ul>${r.deaths.map((m) => `<li>${esc(m.text)} <span class="muted small">(${esc(m.by)})</span></li>`).join('')}</ul>` : ''}
+    ${r.kudos.length ? `<p><b>Kudos</b></p><ul>${r.kudos.map((k) => `<li>${esc(k.to)}: <i>${esc(k.tag)}</i> <span class="muted small">(from ${esc(k.from)})</span></li>`).join('')}</ul>` : ''}
+    ${r.dice?.luckiest ? `<p class="small">🍀 Luckiest dice: ${diceLine(r.dice.luckiest)}${r.dice.unluckiest ? `<br>🕯️ Cursed dice: ${diceLine(r.dice.unluckiest)}` : ''}</p>` : ''}
+    <p class="muted small">${r.voters ? 'It’s in the campaign log too.' : 'Nobody voted this time.'} Good game!</p>
+  </div>`;
+});

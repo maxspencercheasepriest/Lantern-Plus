@@ -573,6 +573,7 @@ export function mountRoutes(core, plus) {
       together: shared.map((g) => gameSummary(g, req.user).title || g),
       stats: { rolls: st.rolls || 0, d20: st.d20 || 0, average: st.d20 ? Math.round((st.d20Sum / st.d20) * 10) / 10 : null, nat20: st.nat20 || 0, nat1: st.nat1 || 0 },
       dice: { unlocked: dice.unlocked, of: LADDER.length },
+      kudos: Object.entries(u.kudos || {}).sort((a, b) => b[1] - a[1]).map(([tag, n]) => ({ tag, n })), mvp: u.mvp || 0,
       achievements: ACHIEVEMENTS.map(({ id, icon, name, text }) => ({ id, icon, name, text, at: when[id] || null, earned: ids.includes(id) })),
       modules: modules.market(req.user.name).filter((m) => m.author === u.name && !m.origin),
       you: u.name === req.user.name,

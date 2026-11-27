@@ -384,6 +384,7 @@ export function initPages(k) {
         <div class="pp-stat"><b>${p.stats.nat20} / ${p.stats.nat1}</b><span>natural 20s / 1s</span></div>
         <div class="pp-stat"><b>${p.stats.average ?? '—'}</b><span>average d20${p.stats.d20 ? ` (${p.stats.d20} rolled)` : ''}</span></div>
       </div>
+      ${p.kudos.length || p.mvp ? `<section class="pp-card"><h2>Kudos <span class="muted">from the people they play with</span></h2><div class="pp-chips kudos">${p.mvp ? `<span>🥇 MVP ×${p.mvp}</span>` : ''}${p.kudos.map((k) => `<span>${esc(k.tag)} ×${k.n}</span>`).join('')}</div></section>` : ''}
       ${!p.you && p.together.length ? `<p class="muted small">You play together in ${p.together.map((t) => `<b>${esc(t)}</b>`).join(', ')}.</p>` : ''}
       <section class="pp-card"><h2>Achievements <span class="muted">${got.length} of ${p.achievements.length}</span></h2>
         <div class="ach-grid">${p.achievements.map((a) => `<div class="ach${a.earned ? '' : ' locked'}" title="${esc(a.text)}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><small>${a.earned && a.at ? `${esc(new Date(a.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}` : esc(a.text)}</small></div></div>`).join('')}</div>

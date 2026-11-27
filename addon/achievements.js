@@ -24,6 +24,10 @@ export const ACHIEVEMENTS = [
   { id: 'storyteller', icon: '📜', name: 'Storyteller', text: 'Run 5 sessions as GM', test: (x) => x.gmSessions >= 5 },
   { id: 'maestro', icon: '🎭', name: 'Maestro', text: 'Run 25 sessions as GM', test: (x) => x.gmSessions >= 25 },
   { id: 'full-table', icon: '👥', name: 'Full table', text: 'Run a game with 5 or more players', test: (x) => x.biggestTable >= 5 },
+  // the table
+  { id: 'mvp', icon: '🥇', name: 'MVP', text: 'Be voted the session’s MVP', test: (x) => x.mvp >= 1 },
+  { id: 'appreciated', icon: '💐', name: 'Appreciated', text: 'Receive 10 kudos', test: (x) => x.kudosReceived >= 10 },
+  { id: 'generous', icon: '🤝', name: 'Generous', text: 'Give 10 kudos', test: (x) => x.kudosGiven >= 10 },
   // making
   { id: 'author', icon: '✒️', name: 'Author', text: 'Publish a module', test: (x) => x.published >= 1 },
   { id: 'acclaimed', icon: '🏆', name: 'Acclaimed', text: 'Have a module rated 4★ or more by at least 3 people', test: (x) => x.acclaimed >= 1 },
@@ -36,9 +40,10 @@ export const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
 
 /**
  * The numbers the tests look at, from: `stats` (an account's roll stats, `rollStats`), `hours`, `games`
- * ([{ ruleset, sessions, gm, players }] for each game they're in), `creator` (marketplace numbers) and `dice`.
+ * ([{ ruleset, sessions, gm, players }] for each game they're in), `creator` (marketplace numbers), `dice` and `table`
+ * (wrap-ups: mvp wins, kudos received and given).
  */
-export function achievementInput({ stats = {}, hours = 0, games = [], creator = {}, dice = {} } = {}) {
+export function achievementInput({ stats = {}, hours = 0, games = [], creator = {}, dice = {}, table = {} } = {}) {
   const played = games.filter((g) => g.sessions > 0);
   return {
     rolls: stats.rolls || 0, nat20: stats.nat20 || 0, nat1: stats.nat1 || 0, worstRun: stats.worstRun || 0,
@@ -51,6 +56,7 @@ export function achievementInput({ stats = {}, hours = 0, games = [], creator = 
     biggestTable: Math.max(0, ...games.filter((g) => g.gm).map((g) => g.players || 0)),
     published: creator.published || 0, acclaimed: creator.acclaimed || 0, reviewed: creator.reviewed || 0,
     diceUnlocked: dice.unlocked || 0, diceTotal: dice.total || 0,
+    mvp: table.mvp || 0, kudosReceived: table.kudosReceived || 0, kudosGiven: table.kudosGiven || 0,
   };
 }
 
