@@ -61,9 +61,15 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Your account
+
+Your photo sits in the top right of every page; click it for a menu: **Notifications** (with how many are new), **Account**, **Change photo**, **Change password**, **People** (admins) and **Log out**. Clicking the photo on your profile card opens the same menu.
+
+**Account** is where you keep your details: a short *About you*, a contact (Discord, say), your time zone and the games you like. GMs see these, with your photo, when you ask to join their game. It's also where you choose which notifications you get, see how many devices you're logged in on (and log the others out), change your password, and delete your account (with your password; the only admin has to make someone else an admin first). Your login name can't be changed yet.
+
 ### Notifications
 
-Click your picture on **Your games** (or the 🔔 at the top, which shows how many are new) for what's happened:
+Open **Notifications** from the menu under your photo (the red number on your photo is how many are new) for what's happened:
 
 - **Coming up:** your games with a session in the next two weeks, with **Launch**.
 - **Updates:** a new version of a module in your library.

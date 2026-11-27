@@ -335,3 +335,32 @@ test('ACCOUNTS=1: notifications — games coming up, dice unlocked, and read mar
   assert.equal(n.unread, 0, 'read: nothing new');
   assert.ok(n.items.length >= 2, 'still listed');
 });
+
+test('ACCOUNTS=1: the account page — details, notification choices, other devices, deleting yourself', async () => {
+  const a = browser('198.51.100.51'), b = browser('198.51.100.52');
+  assert.equal((await a.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await b.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  let acct = (await a.req('/api/me/account')).data;
+  assert.ok(acct.devices >= 2);
+  const p = (await a.req('/api/me/profile', { bio: 'Keeper of Masks', contact: 'flick#1234', timezone: 'Europe/London', systems: ['coc7', 'cpr', '<script>'] })).data.profile;
+  assert.deepEqual(p, { bio: 'Keeper of Masks', contact: 'flick#1234', timezone: 'Europe/London', systems: ['coc7', 'cpr'] });
+  assert.equal((await a.req('/api/me/profile', { timezone: 'Not/A Zone!' })).data.profile.timezone, '', 'odd time zones are dropped');
+  // notifications: turn dice off
+  await a.req('/api/me/notification-settings', { dice: false });
+  assert.ok(!(await a.req('/api/me/notifications')).data.items.some((i) => i.kind === 'dice'));
+  await a.req('/api/me/notification-settings', {});
+  // log the other device out
+  assert.equal((await a.req('/api/me/logout-others', {})).data.devices, 1);
+  assert.equal((await b.req('/api/me/account')).status, 401, 'the other device is logged out');
+  // deleting: needs the password; the only admin can't leave others without one
+  const kid = browser('198.51.100.53');
+  await a.req('/api/admin/settings', { openSignup: true });
+  assert.equal((await kid.req('/api/auth/register', { name: 'Shortlived', password: 'shortlived-pw', remember: false })).status, 200);
+  assert.equal((await kid.req('/api/me/delete', { password: 'wrong' })).status, 403);
+  assert.equal((await kid.req('/api/me/delete', { password: 'shortlived-pw' })).status, 200);
+  assert.equal((await kid.req('/api/me/account')).status, 401);
+  assert.ok(!(await a.req('/api/admin/users')).data.users.some((u) => u.name === 'Shortlived'));
+  const admins = (await a.req('/api/admin/users')).data.users.filter((u) => u.admin);
+  if (admins.length === 1) assert.match((await a.req('/api/me/delete', { password: 'lantern-gm' })).data.error, /only admin/);
+  await a.req('/api/admin/settings', { openSignup: false });
+});

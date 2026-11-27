@@ -175,8 +175,7 @@ function renderProfile(games, dice) {
     $('#me-dice-next').textContent = dice.next ? `🎲 Next dice: ${DICE_NAMES[dice.next.finish] || dice.next.finish} — ${dice.next.need}.` : '🎲 Every dice material unlocked.';
   }
   $('#me-name').textContent = me.name;
-  paintAvatar($('#me-avatar'), me);
-  $('#me-photo-remove').hidden = !me.avatar;
+  paintAvatars();
   $('#me-role').textContent = me.admin ? 'Admin' : `${games.filter((g) => g.role === 'gm').length ? 'GM and player' : 'Player'}`;
   $('#me-since').textContent = me.created ? longDate(me.created) : '—';
   $('#me-hours').textContent = hoursOf(me.playMs);
@@ -354,7 +353,9 @@ function renderRequests(list) {
   const shown = list.filter((r) => r.status === 'pending' || Date.now() - (r.decided || r.at) < 14 * 864e5);
   $('.lfg-req-title').hidden = !shown.length;
   $('#lfg-requests').innerHTML = shown.map((r) => `<li data-req="${esc(r.id)}">
-    <span class="grow"><b>${esc(r.name)}</b> <span class="muted small">${esc(ago(r.at))}</span>${r.message ? `<br><span class="small">“${esc(r.message)}”</span>` : ''}</span>
+    <span class="grow">${miniAvatar({ name: r.name, avatar: r.avatar })}<b>${esc(r.name)}</b> <span class="muted small">${esc(ago(r.at))}</span>${r.message ? `<br><span class="small">“${esc(r.message)}”</span>` : ''}
+      ${r.profile?.bio ? `<br><span class="muted small">${esc(r.profile.bio)}</span>` : ''}
+      ${r.profile?.systems?.length || r.profile?.contact || r.profile?.timezone ? `<br><span class="muted small">${[r.profile.systems?.length ? `Likes ${r.profile.systems.map((x) => esc(rulesetName(x))).join(', ')}` : '', r.profile.timezone ? esc(r.profile.timezone.replace(/_/g, ' ')) : '', r.profile.contact ? `Contact: ${esc(r.profile.contact)}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
     ${r.status === 'pending' ? '<button class="btn primary" data-accept>Accept</button><button class="btn ghost" data-decline>Decline</button>'
       : `<span class="badge">${r.status === 'accepted' ? 'Accepted' : 'Declined'}</span>`}
   </li>`).join('');
@@ -463,14 +464,88 @@ async function choosePhoto(e) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "That photo didn't upload");
     me.avatar = j.avatar;
-    paintAvatar($('#me-avatar'), me);
-    $('#me-photo-remove').hidden = false;
+    paintAvatars();
     toast('Photo saved — everyone sees it next to your name');
   } catch (err) { toast(err.message, true); }
 }
 $('#me-photo-2').onchange = choosePhoto;
+$('#acct-photo').onchange = choosePhoto;
 $('#me-photo-remove').onclick = async () => {
-  try { await api('/api/me/avatar/delete', {}); me.avatar = null; paintAvatar($('#me-avatar'), me); $('#me-photo-remove').hidden = true; } catch (err) { toast(err.message, true); }
+  try { await api('/api/me/avatar/delete', {}); me.avatar = null; paintAvatars(); } catch (err) { toast(err.message, true); }
+};
+$('#acct-photo-remove').onclick = () => $('#me-photo-remove').click();
+/** Your photo (or initial) everywhere it shows: top right, the profile card, the account page. */
+function paintAvatars() {
+  for (const id of ['#me-menu-btn', '#me-avatar', '#acct-avatar']) paintAvatar($(id), me);
+  $('#me-photo-remove').hidden = !me.avatar;
+  $('#acct-photo-remove').hidden = !me.avatar;
+}
+
+// ---------- the menu under your photo ----------
+const menu = $('#me-menu');
+function openMenu(open = menu.hidden) {
+  menu.hidden = !open;
+  $('#me-menu-btn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('#menu-name').textContent = me.name;
+    $('#menu-role').textContent = me.admin ? 'Admin' : '';
+    menu.querySelector('button, a')?.focus();
+  }
+}
+$('#me-menu-btn').onclick = (e) => { e.stopPropagation(); openMenu(); };
+$('#me-avatar').onclick = (e) => { e.stopPropagation(); openMenu(true); scrollTo({ top: 0, behavior: 'smooth' }); };
+menu.addEventListener('click', (e) => { if (e.target.closest('button, a') || e.target.matches('input[type=file]')) setTimeout(() => openMenu(false), 0); });
+document.addEventListener('click', (e) => { if (!menu.hidden && !e.target.closest('.me-menu-wrap')) openMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { openMenu(false); $('#me-menu-btn').focus(); } });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-menu="password"]')) { $('#password-form').reset(); $('#password-error').textContent = ''; $('#dlg-password').showModal(); }
+});
+
+// ---------- the account page ----------
+const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
+async function loadAccount() {
+  let d;
+  try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
+  me = { ...me, ...d.user };
+  paintAvatars();
+  $('#acct-name').textContent = me.name;
+  const f = $('#acct-profile'), p = me.profile || {};
+  f.bio.value = p.bio || '';
+  f.contact.value = p.contact || '';
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = (Intl.supportedValuesOf?.('timeZone') || [here]).filter((z) => z.includes('/'));
+  f.timezone.innerHTML = `<option value="">Not set</option>${zones.map((z) => `<option value="${esc(z)}">${esc(z.replace(/_/g, ' '))}${z === here ? ' (this device)' : ''}</option>`).join('')}`;
+  f.timezone.value = p.timezone || '';
+  $('#acct-systems').innerHTML = Object.entries(RULESET_INFO).filter(([id]) => id !== 'generic')
+    .map(([id, r]) => `<label><input type="checkbox" value="${esc(id)}"${(p.systems || []).includes(id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
+  $('#acct-notes').innerHTML = Object.entries(NOTE_LABELS)
+    .map(([k, label]) => `<label><input type="checkbox" data-note="${k}"${me.notePrefs?.[k] !== false ? ' checked' : ''}> ${esc(label)}</label>`).join('');
+  $('#acct-devices').textContent = d.devices > 1 ? `You're logged in on ${d.devices} devices (or browsers).` : "You're only logged in here.";
+  $('#acct-logout-others').hidden = d.devices < 2;
+  $('#acct-saved').textContent = '';
+}
+$('#acct-profile').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    const r = await api('/api/me/profile', { bio: f.bio.value, contact: f.contact.value, timezone: f.timezone.value, systems: [...$('#acct-systems').querySelectorAll('input:checked')].map((x) => x.value) });
+    me.profile = r.profile;
+    $('#acct-saved').textContent = 'Saved';
+    toast('Your details are saved');
+  } catch (err) { toast(err.message, true); }
+};
+$('#acct-notes').addEventListener('change', async () => {
+  const prefs = Object.fromEntries([...$('#acct-notes').querySelectorAll('input')].map((x) => [x.dataset.note, x.checked]));
+  try { me.notePrefs = (await api('/api/me/notification-settings', prefs)).notePrefs; loadNotes(); } catch (err) { toast(err.message, true); }
+});
+$('#acct-logout-others').onclick = async () => {
+  try { await api('/api/me/logout-others', {}); toast('Logged out everywhere else'); loadAccount(); } catch (err) { toast(err.message, true); }
+};
+$('#acct-delete').onsubmit = async (e) => {
+  e.preventDefault();
+  $('#acct-delete-error').textContent = '';
+  if (!confirm(`Delete the account "${me.name}" for good? This can't be undone.`)) return;
+  try { await api('/api/me/delete', { password: e.target.password.value }); location.href = '/home.html'; } catch (err) { $('#acct-delete-error').textContent = err.message; }
 };
 
 // ---------- notifications ----------
@@ -482,7 +557,7 @@ const dayWord = (iso) => {
 };
 let notes = { items: [], unread: 0 };
 function showCount() {
-  for (const id of ['#notes-count', '#me-notes-count']) { $(id).hidden = !notes.unread; $(id).textContent = notes.unread > 9 ? '9+' : notes.unread; }
+  for (const id of ['#notes-count', '#me-notes-count', '#menu-notes-count']) { $(id).hidden = !notes.unread; $(id).textContent = notes.unread > 9 ? '9+' : notes.unread; }
 }
 async function loadNotes() {
   try { notes = await api('/api/me/notifications'); showCount(); } catch { /* try again later */ }
@@ -516,7 +591,6 @@ async function openNotes() {
   if (notes.unread) { api('/api/me/notifications/read', {}).catch(() => {}); notes.unread = 0; showCount(); }
 }
 $('#btn-notes').onclick = openNotes;
-$('#me-avatar').onclick = openNotes;
 $('#notes-list').addEventListener('click', (e) => {
   const m = e.target.closest('[data-open-module]'), g = e.target.closest('[data-manage-game]');
   if (m) { $('#dlg-notes').close(); location.hash = 'library'; pages.openModule(m.dataset.openModule); }
@@ -525,7 +599,6 @@ $('#notes-list').addEventListener('click', (e) => {
 setInterval(() => { if (me && !document.hidden) loadNotes(); }, 120e3);
 
 // ---------- password ----------
-$('#btn-password').onclick = () => { $('#password-form').reset(); $('#password-error').textContent = ''; $('#dlg-password').showModal(); };
 $('#password-form').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
@@ -661,7 +734,7 @@ $('#add-user').onsubmit = async (e) => {
 
 
 // ---------- the other pages: marketplace, library, characters, looking for group ----------
-const pages = initPages({ $, esc, api, toast, ago, rulesetName, RULESET_INFO, me: () => me, openNewGame, loadGames, playUrl });
+const pages = initPages({ $, esc, api, toast, ago, rulesetName, RULESET_INFO, me: () => me, openNewGame, loadGames, playUrl, loadAccount });
 
 start();
 

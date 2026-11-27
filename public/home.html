@@ -66,9 +66,19 @@
         <a href="#lfg" data-page="lfg">Looking for group</a>
       </nav>
       <span class="grow"></span>
-      <button class="btn ghost bell" id="btn-notes" title="Notifications" aria-label="Notifications">🔔<span class="notes-count" id="notes-count" hidden></span></button>
-      <button class="btn ghost" id="btn-admin" hidden>People</button>
-      <button class="btn ghost" id="btn-logout">Log out</button>
+      <div class="me-menu-wrap">
+        <button type="button" class="avatar head-avatar" id="me-menu-btn" title="Your account" aria-haspopup="menu" aria-expanded="false"><span class="notes-count" id="notes-count" hidden></span></button>
+        <div class="me-menu" id="me-menu" role="menu" hidden>
+          <div class="me-menu-who"><strong id="menu-name"></strong><span class="muted small" id="menu-role"></span></div>
+          <button type="button" role="menuitem" id="btn-notes">🔔 Notifications <span class="menu-count" id="menu-notes-count" hidden></span></button>
+          <a role="menuitem" href="#account" id="menu-account">👤 Account</a>
+          <label role="menuitem" class="menu-file">📷 Change photo<input type="file" id="me-photo" accept="image/*" hidden></label>
+          <button type="button" role="menuitem" data-menu="password">🔑 Change password</button>
+          <button type="button" role="menuitem" id="btn-admin" hidden>👥 People</button>
+          <hr>
+          <button type="button" role="menuitem" id="btn-logout">↩ Log out</button>
+        </div>
+      </div>
     </header>
 
     <div class="dash-cols" data-pagebox="games">
@@ -89,7 +99,7 @@
       <aside class="profile">
         <div class="profile-card">
           <div class="profile-top">
-            <button type="button" class="avatar avatar-pick" id="me-avatar" title="Your notifications"><span class="notes-count" id="me-notes-count" hidden></span></button>
+            <button type="button" class="avatar avatar-pick" id="me-avatar" title="Your account"><span class="notes-count" id="me-notes-count" hidden></span></button>
             <div><strong id="me-name"></strong><div class="muted small" id="me-role"></div>
               <div class="photo-links"><label class="linkish">Change photo<input type="file" id="me-photo-2" accept="image/*" hidden></label>
               <button type="button" class="linkish" id="me-photo-remove" hidden>Remove</button></div></div>
@@ -101,7 +111,7 @@
             <dt>Dice</dt><dd id="me-dice"></dd>
           </dl>
           <p class="muted small dice-next" id="me-dice-next" hidden></p>
-          <button class="btn ghost" id="btn-password">Change password</button>
+          <button class="btn ghost" data-menu="password">Change password</button>
         </div>
         <div class="profile-card" id="me-recent-card" hidden>
           <h3>Where your time went</h3>
@@ -141,6 +151,52 @@
       <p class="muted small page-intro">Your character vault: characters kept with your account, ready to bring into any game. In a game, open your character and press <b>Save to my vault</b>. To use one, go to <b>Sheets → From my vault</b> in the game.</p>
       <div id="vault" class="vault"></div>
       <p id="vault-empty" class="empty muted" hidden>No characters saved yet.</p>
+    </main>
+
+    <!-- your account -->
+    <main class="dash-main page account-page" data-pagebox="account" hidden>
+      <div class="dash-title"><h1>Your account</h1></div>
+      <section class="acct-card">
+        <h2>Profile</h2>
+        <div class="acct-who">
+          <span class="avatar big-avatar" id="acct-avatar"></span>
+          <div>
+            <strong id="acct-name"></strong>
+            <p class="muted small">Your name is how you log in and how everyone sees you at the table.</p>
+            <div class="row"><label class="btn ghost small-btn">Change photo<input type="file" id="acct-photo" accept="image/*" hidden></label>
+              <button type="button" class="btn ghost small-btn" id="acct-photo-remove" hidden>Remove photo</button></div>
+          </div>
+        </div>
+        <form id="acct-profile" class="stack">
+          <label>About you <span class="muted small">(GMs see this when you ask to join their game)</span>
+            <textarea name="bio" rows="3" maxlength="500" placeholder="How long you've played, what you enjoy, anything a GM should know"></textarea></label>
+          <div class="acct-two">
+            <label>Contact <span class="muted small">(optional: Discord, say)</span><input name="contact" maxlength="80" placeholder="e.g. flick#1234"></label>
+            <label>Time zone <select name="timezone"></select></label>
+          </div>
+          <fieldset class="acct-systems"><legend>Games you like</legend><div id="acct-systems"></div></fieldset>
+          <div class="row"><button class="btn primary" type="submit">Save</button><span class="muted small" id="acct-saved"></span></div>
+        </form>
+      </section>
+      <section class="acct-card">
+        <h2>Notifications</h2>
+        <p class="muted small">What shows under 🔔. Turn off what you don't want.</p>
+        <div id="acct-notes" class="acct-checks"></div>
+      </section>
+      <section class="acct-card">
+        <h2>Security</h2>
+        <div class="row"><button type="button" class="btn ghost" data-menu="password">Change password</button></div>
+        <p class="row"><span id="acct-devices" class="muted small"></span><button type="button" class="btn ghost small-btn" id="acct-logout-others" hidden>Log out my other devices</button></p>
+      </section>
+      <section class="acct-card danger-zone">
+        <h2>Delete your account</h2>
+        <p class="muted small">This removes your login, your photo, your character vault and your place in your games. Your characters stay on the games' sheets, and modules you published stay unless you withdraw them first. It can't be undone.</p>
+        <form id="acct-delete" class="row">
+          <input name="password" type="password" placeholder="Your password" autocomplete="current-password" required>
+          <button class="btn danger" type="submit">Delete my account</button>
+        </form>
+        <p class="error" id="acct-delete-error" role="alert"></p>
+      </section>
     </main>
 
     <!-- looking for group -->

@@ -5,7 +5,7 @@ import { listingHtml, wireListings } from './lfgview.js';
 
 export function initPages(k) {
   const { $, esc, api, toast, ago, rulesetName, RULESET_INFO } = k;
-  const PAGES = ['games', 'market', 'library', 'characters', 'lfg'];
+  const PAGES = ['games', 'market', 'library', 'characters', 'lfg', 'account'];
   let current = 'games';
   let market = [];
 
@@ -20,7 +20,7 @@ export function initPages(k) {
     current = page;
     for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === page);
     for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== page;
-    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {} })[page]();
+    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {}, account: () => k.loadAccount?.() })[page]();
   }
   addEventListener('hashchange', () => show(location.hash.slice(1)));
   for (const id of Object.keys(RULESET_INFO)) $('#market-system').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(RULESET_INFO[id].name)}</option>`);

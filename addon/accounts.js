@@ -25,6 +25,7 @@ export function cleanAccountName(n) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u.test(s)) return null;
   return s;
 }
+export const NOTE_KINDS = ['game', 'update', 'dice', 'review', 'request', 'answer'];
 const AVATAR = /^\/uploads\/[a-f0-9]{16,40}\.(png|jpe?g|webp)$/;
 export const okRoom = (r) => typeof r === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r);
 
@@ -71,7 +72,7 @@ export class Accounts {
   setOpenSignup(on) { this.data.settings = { ...(this.data.settings || {}), openSignup: !!on }; this.save(); }
   user(name) { return this.data.users[key(name)] || null; }
   publicUser(u) {
-    return u && { name: u.name, admin: !!u.admin, avatar: u.avatar || null, games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null };
+    return u && { name: u.name, admin: !!u.admin, avatar: u.avatar || null, profile: { bio: '', contact: '', timezone: '', systems: [], ...(u.profile || {}) }, notePrefs: Object.fromEntries(NOTE_KINDS.map((k) => [k, u.notePrefs?.[k] !== false])), games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null };
   }
   /** A profile photo: an /uploads/ picture, or null to go back to the letter. Returns the photo it replaced. */
   setAvatar(name, url) {
@@ -95,6 +96,38 @@ export class Accounts {
     for (const f of add) u.diceLog.push({ finish: f, at });
     this.save();
     return add;
+  }
+  /**
+   * Your details: a short about-me, a contact handle (Discord, say), your time zone and the games you like.
+   * Shown to GMs when you ask to join their game, and to your fellow players.
+   */
+  setProfile(name, p = {}) {
+    const u = this.user(name);
+    if (!u) throw new Error('No such person');
+    const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
+    const prof = { ...(u.profile || {}) };
+    if ('bio' in p) prof.bio = clip(p.bio, 500);
+    if ('contact' in p) prof.contact = clip(p.contact, 80);
+    if ('timezone' in p) prof.timezone = /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(String(p.timezone || '')) ? String(p.timezone) : '';
+    if ('systems' in p) prof.systems = (Array.isArray(p.systems) ? p.systems : []).map((x) => String(x)).filter((x) => /^[a-z0-9]{2,12}$/.test(x)).slice(0, 12);
+    u.profile = prof;
+    this.save();
+    return prof;
+  }
+  /** Which kinds of notification someone wants (all, unless they've turned some off). */
+  setNotePrefs(name, prefs = {}) {
+    const u = this.user(name);
+    if (!u) throw new Error('No such person');
+    u.notePrefs = Object.fromEntries(NOTE_KINDS.map((k) => [k, prefs[k] !== false]));
+    this.save();
+    return u.notePrefs;
+  }
+  /** Devices someone is logged in on (sessions), and logging all but this one out. */
+  sessionsOf(name) { return Object.values(this.data.sessions).filter((s) => s.user === key(name)).length; }
+  endOtherSessions(name, token) {
+    const keep = typeof token === 'string' ? sha(token) : '';
+    for (const [k, s] of Object.entries(this.data.sessions)) if (s.user === key(name) && k !== keep) delete this.data.sessions[k];
+    this.save();
   }
   /** Notifications: everything older than this has been seen. */
   markNotesRead(name) { const u = this.user(name); if (!u) return; u.notesRead = this.now(); this.save(); }

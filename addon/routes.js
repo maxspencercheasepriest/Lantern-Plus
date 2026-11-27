@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { readCookie, sessionCookie } from './accounts.js';
+import { readCookie, sessionCookie, NOTE_KINDS } from './accounts.js';
 import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
 import { LADDER } from './diceunlocks.js';
@@ -385,7 +385,11 @@ export function mountRoutes(core, plus) {
   app.get('/api/games/:room/lfg', ...manager, (req, res) => {
     const room = req.params.room;
     const saved = savedRoom(room);
-    res.json({ listing: lfg.get(room), defaults: { blurb: normalPage(saved?.page).description.slice(0, 2000) }, requests: lfg.requestsFor(room).filter((r) => r.status !== 'withdrawn') });
+    res.json({ listing: lfg.get(room), defaults: { blurb: normalPage(saved?.page).description.slice(0, 2000) }, requests: lfg.requestsFor(room).filter((r) => r.status !== 'withdrawn').map((r) => {
+      // the asker's details from their account page, so the GM knows a little about them
+      const u = accounts.user(r.name);
+      return { ...r, avatar: u?.avatar || null, profile: u?.profile || null };
+    }) });
   });
   app.post('/api/games/:room/lfg', ...body, ...manager, (req, res) => {
     const room = req.params.room;
@@ -453,9 +457,33 @@ export function mountRoutes(core, plus) {
     const read = fresh.notesRead || 0;
     const recent = items.filter((i) => i.kind !== 'game').sort((a, b) => b.at - a.at).slice(0, 40);
     const games = items.filter((i) => i.kind === 'game').sort((a, b) => Date.parse(a.when) - Date.parse(b.when));
-    const all = [...games, ...recent].map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
+    const want = (i) => fresh.notePrefs?.[i.kind] !== false;
+    const all = [...games, ...recent].filter(want).map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
     return { items: all, unread: all.filter((i) => i.unread).length };
   }
+  // ---------- your account: details, notifications wanted, devices, and leaving ----------
+  app.get('/api/me/account', signedIn, (req, res) => res.json({ user: accounts.publicUser(req.user), devices: accounts.sessionsOf(req.user.name) }));
+  app.post('/api/me/profile', ...body, signedIn, (req, res) => {
+    try { res.json({ profile: accounts.setProfile(req.user.name, req.body || {}) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/me/notification-settings', ...body, signedIn, (req, res) => {
+    try { res.json({ notePrefs: accounts.setNotePrefs(req.user.name, req.body || {}) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/me/logout-others', jsonOnly, signedIn, (req, res) => {
+    accounts.endOtherSessions(req.user.name, readCookie(req.get('cookie')));
+    res.json({ devices: accounts.sessionsOf(req.user.name) });
+  });
+  app.post('/api/me/delete', ...body, signedIn, (req, res) => {
+    if (!accounts.login(req.user.name, String(req.body?.password || ''))) return res.status(403).json({ error: 'That password is wrong' });
+    if (req.user.admin && accounts.listUsers().filter((u) => u.admin).length === 1 && accounts.listUsers().length > 1) {
+      return res.status(400).json({ error: "You're the only admin: make someone else an admin first (People)" });
+    }
+    const photo = req.user.avatar;
+    try { accounts.deleteUser(req.user.name); dropOldPhoto(photo); } catch (e) { return fail400(res, e); }
+    res.set('Set-Cookie', sessionCookie('', { maxAge: 0, secure: secure(req) }));
+    res.json({ ok: true });
+  });
+
   app.get('/api/me/notifications', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json(notesFor(req.user)));
   app.post('/api/me/notifications/read', jsonOnly, signedIn, (req, res) => { accounts.markNotesRead(req.user.name); res.json({ ok: true }); });
 
