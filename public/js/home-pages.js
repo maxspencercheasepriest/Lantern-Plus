@@ -6,7 +6,7 @@ import { FINISHES } from '/shared/dicestyle.js';
 
 export function initPages(k) {
   const { $, esc, api, toast, ago, rulesetName, RULESET_INFO } = k;
-  const PAGES = ['games', 'market', 'library', 'characters', 'lfg', 'account'];
+  const PAGES = ['games', 'market', 'library', 'characters', 'lfg', 'account', 'events'];
   let current = 'games';
   let market = [];
 
@@ -38,7 +38,7 @@ export function initPages(k) {
     current = page;
     for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === page);
     for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== page;
-    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {}, account: () => k.loadAccount?.() })[page]();
+    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {}, account: () => k.loadAccount?.(), events: loadEvents })[page]();
   }
   addEventListener('hashchange', () => show(location.hash.slice(1)));
   for (const id of Object.keys(RULESET_INFO)) $('#market-system').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(RULESET_INFO[id].name)}</option>`);
@@ -237,6 +237,62 @@ export function initPages(k) {
       : '<p class="empty muted">No games are looking for players just now. GMs: list yours from its card’s <b>Players &amp; invites</b>.</p>';
   }
   wireListings($('#lfg'), { api, reload: () => { loadLfg(); k.loadGames(); }, toast, signedIn: true });
+
+  // ---------- events: one-offs for the whole server ----------
+  for (const [id, r] of Object.entries(RULESET_INFO)) $('#event-form').ruleset.insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(r.name)}</option>`);
+  $('#event-new-btn').onclick = () => {
+    const f = $('#event-form');
+    f.hidden = false;
+    if (!f.at.value) { const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(19, 30, 0, 0); f.at.value = new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); }
+    f.title.focus();
+  };
+  $('#event-cancel').onclick = () => { $('#event-form').hidden = true; };
+  $('#event-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api('/api/events', { title: f.title.value, at: new Date(f.at.value).toISOString(), seats: Number(f.seats.value), ruleset: f.ruleset.value, length: f.length.value, about: f.about.value, newPlayers: f.newPlayers.checked });
+      f.reset(); f.hidden = true; toast('Posted: people who like that game system will hear about it'); loadEvents();
+    } catch (er) { toast(er.message, true); }
+  };
+  async function loadEvents() {
+    const box = $('#events');
+    let d;
+    try { d = await api('/api/events'); } catch (e) { box.innerHTML = `<p class="empty muted">${esc(e.message)}</p>`; return; }
+    const seat = (p) => (p ? `<a class="person-link" href="#u/${encodeURIComponent(p.name)}" title="${esc(p.name)}"><span class="seat taken" style="${p.avatar ? `background-image:url('${esc(p.avatar)}');color:transparent` : ''}">${esc(p.name[0].toUpperCase())}</span></a>` : '<span class="seat" title="A free seat"></span>');
+    box.innerHTML = d.events.length ? d.events.map((e) => {
+      const t = new Date(e.at);
+      return `<article class="event" data-event="${esc(e.id)}">
+        <div class="date"><span>${esc(t.toLocaleDateString('en-GB', { month: 'short' }))}</span><b>${t.getDate()}</b><span>${esc(t.toLocaleDateString('en-GB', { weekday: 'short' }))}</span></div>
+        <div>
+          <h2>${esc(e.title)}</h2>
+          <p class="muted small">${esc(t.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' }))}${e.length ? ` · ${esc(e.length)}` : ''}${e.ruleset ? ` · ${esc(rulesetName(e.ruleset))}` : ''} · run by <a class="person-link" href="#u/${encodeURIComponent(e.by)}">${esc(e.by)}</a>${e.newPlayers ? ' · new players welcome' : ''}</p>
+          ${e.about ? `<p class="small">${esc(e.about)}</p>` : ''}
+          <div class="seats">${e.signups.map(seat).join('')}${Array.from({ length: e.free }, () => seat(null)).join('')}
+            <span class="muted small">${e.free ? `${e.free} seat${e.free === 1 ? '' : 's'} left` : 'Full'}${e.waiting.length ? ` · ${e.waiting.length} waiting` : ''}</span></div>
+        </div>
+        <div class="acts">
+          ${e.mine ? `${e.room ? `<a class="btn primary" href="/?room=${encodeURIComponent(e.room)}">Open the game</a>` : `<button class="btn primary" data-ev-game ${e.signups.length ? '' : 'disabled title="Nobody has signed up yet"'}>Make it a game</button>`}
+            <button class="btn ghost" data-ev-cancel>Cancel event</button>`
+            : e.seat === 'seat' ? '<span class="badge">You have a seat</span><button class="btn ghost" data-ev-leave>Drop out</button>'
+            : e.seat === 'waiting' ? '<span class="badge">On the waiting list</span><button class="btn ghost" data-ev-leave>Leave the list</button>'
+            : `<button class="btn primary" data-ev-join>${e.free ? 'Take a seat' : 'Join the waiting list'}</button>`}
+        </div>
+      </article>`;
+    }).join('') : '<p class="empty muted">No events yet. Post one: a one-shot, a games night, a convention slot.</p>';
+  }
+  $('#events').addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-event]'), b = e.target.closest('button');
+    if (!card || !b) return;
+    const id = card.dataset.event;
+    try {
+      if (b.hasAttribute('data-ev-join')) { const r = await api(`/api/events/${id}/signup`, {}); toast(r.event.seat === 'seat' ? 'You have a seat' : 'You’re on the waiting list: you’ll move up if someone drops out'); }
+      if (b.hasAttribute('data-ev-leave')) await api(`/api/events/${id}/signup`, { on: false });
+      if (b.hasAttribute('data-ev-cancel')) { if (!confirm('Cancel this event? Everyone signed up loses their seat.')) return; await api(`/api/events/${id}/cancel`, {}); }
+      if (b.hasAttribute('data-ev-game')) { const r = await api(`/api/events/${id}/game`, {}); toast('Made: everyone with a seat is in it'); k.loadGames(); location.href = `/?room=${encodeURIComponent(r.room)}`; return; }
+      loadEvents();
+    } catch (er) { toast(er.message, true); }
+  });
 
   // ---------- the forum ----------
   const face = (a) => `<a class="person-link" href="#u/${encodeURIComponent(a.name)}"><span class="avatar${a.avatar ? ' photo' : ''}" style="${a.avatar ? `background-image:url('${esc(a.avatar)}')` : ''}">${a.avatar ? '' : esc(a.name[0].toUpperCase())}</span></a>`;

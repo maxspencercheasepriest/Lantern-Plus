@@ -64,6 +64,7 @@
         <a href="#library" data-page="library">Library <span class="dot" id="lib-dot" hidden></span></a>
         <a href="#characters" data-page="characters">Characters</a>
         <a href="#lfg" data-page="lfg">Looking for group</a>
+        <a href="#events" data-page="events">Events</a>
         <a href="#forum" data-page="forum">Forum</a>
       </nav>
       <span class="grow"></span>
@@ -153,6 +154,27 @@
       <p class="muted small page-intro">Your character vault: characters kept with your account, ready to bring into any game. In a game, open your character and press <b>Save to my vault</b>. To use one, go to <b>Sheets → From my vault</b> in the game.</p>
       <div id="vault" class="vault"></div>
       <p id="vault-empty" class="empty muted" hidden>No characters saved yet.</p>
+    </main>
+
+    <!-- events: one-off nights for the whole server -->
+    <main class="dash-main page events-page" data-pagebox="events" hidden>
+      <div class="dash-title"><h1>Events</h1><span class="grow"></span><button class="btn primary" id="event-new-btn">New event</button></div>
+      <p class="muted small page-intro">One-shots and one-off nights anyone on this server can sign up for. When the seats fill, whoever's running it can turn it into a game with everyone in it.</p>
+      <form id="event-form" class="fnew" hidden>
+        <input name="title" maxlength="100" placeholder="What is it? e.g. Halloween one-shot: The Haunting" required>
+        <div class="acct-two">
+          <label>When <input name="at" type="datetime-local" required></label>
+          <label>Seats <input name="seats" type="number" min="1" max="20" value="4" required></label>
+        </div>
+        <div class="acct-two">
+          <label>Game system <select name="ruleset"></select></label>
+          <label>How long <input name="length" maxlength="40" placeholder="e.g. about 3 hours"></label>
+        </div>
+        <textarea name="about" maxlength="2000" placeholder="What to expect, what to bring, whether characters are ready-made…"></textarea>
+        <label class="check"><input type="checkbox" name="newPlayers" checked> New players welcome</label>
+        <div class="row"><button class="btn primary" type="submit">Post it</button><button class="btn ghost" type="button" id="event-cancel">Cancel</button></div>
+      </form>
+      <div id="events" class="events"></div>
     </main>
 
     <!-- the forum (#forum, #forum/b/<board>, #forum/t/<thread>) -->
@@ -285,6 +307,11 @@
       <ul id="lfg-requests" class="rows"></ul>
     </section>
     <p class="error" id="dlg-game-error" role="alert"></p>
+  </dialog>
+
+  <dialog id="dlg-poll" class="dlg">
+    <form method="dialog" class="dlg-head"><h2 id="poll-title">Find a date</h2><button class="btn ghost" aria-label="Close">✕</button></form>
+    <div id="poll-body"></div>
   </dialog>
 
   <dialog id="dlg-notes" class="dlg">

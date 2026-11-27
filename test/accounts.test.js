@@ -451,3 +451,32 @@ test('ACCOUNTS=1: ending a session — votes, kudos onto profiles, awards into t
   assert.ok(prof.achievements.find((a) => a.id === 'mvp').earned);
   await gm.req('/api/admin/settings', { openSignup: false });
 });
+
+test('ACCOUNTS=1: date polls set the next session; events become games with everyone in them', async () => {
+  const gm = browser('198.51.100.91'), pl = browser('198.51.100.92');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await pl.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  const soon = (d) => new Date(Date.now() + d * 86400e3).toISOString();
+  // a poll in thaw (Wrapper is a player there)
+  assert.equal((await pl.req('/api/games/thaw/poll', { dates: [soon(3), soon(4)] })).status, 403, 'only the GM offers dates');
+  const p = (await gm.req('/api/games/thaw/poll', { dates: [soon(3), soon(4)], note: 'Session 2' })).data.poll;
+  assert.equal(p.options.length, 2);
+  assert.ok((await pl.req('/api/me/notifications')).data.items.some((i) => i.kind === 'poll' && i.room === 'thaw'), 'players are asked');
+  assert.ok((await pl.req('/api/me/games')).data.games.find((g) => g.room === 'thaw').poll, 'and see it on their card');
+  await pl.req('/api/games/thaw/poll/answer', { answers: { [p.options[1].id]: 'yes', [p.options[0].id]: 'no' } });
+  const best = (await gm.req('/api/games/thaw/poll')).data.poll.scores[0];
+  assert.equal(best.id, p.options[1].id);
+  const chosen = (await gm.req('/api/games/thaw/poll/choose', { option: best.id })).data;
+  assert.equal(chosen.nextSession, p.options[1].at);
+  assert.equal((await gm.req('/api/me/games')).data.games.find((g) => g.room === 'thaw').nextSession, p.options[1].at, 'it’s the next session now');
+  // an event: Wrapper takes a seat, Flick makes it a game
+  const ev = (await gm.req('/api/events', { title: 'Spooky one-shot', at: soon(9), seats: 3, ruleset: 'coc7' })).data.event;
+  assert.equal((await pl.req(`/api/events/${ev.id}/signup`, {})).data.event.seat, 'seat');
+  assert.equal((await pl.req(`/api/events/${ev.id}/game`, {})).status, 403);
+  const room = (await gm.req(`/api/events/${ev.id}/game`, {})).data.room;
+  assert.equal(room, 'spooky-one-shot');
+  const g = (await pl.req('/api/me/games')).data.games.find((x) => x.room === room);
+  assert.equal(g.role, 'player', 'everyone with a seat is in the game');
+  assert.equal(g.nextSession, ev.at);
+  assert.ok((await pl.req('/api/me/notifications')).data.items.some((i) => i.kind === 'event' && i.event === ev.id));
+});

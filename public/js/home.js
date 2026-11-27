@@ -230,6 +230,8 @@ function gameCard(g) {
             ? `<button class="btn primary" data-takeover="${esc(g.room)}">Run as GM</button><span class="muted small">${g.gms?.length ? `GM: ${esc(g.gms.join(', '))}` : 'No GM yet'}</span>`
             : `<a class="launch" href="${playUrl(g.room)}">Launch game</a>
           <a class="btn ghost small-btn" href="#forum/b/${encodeURIComponent(`game:${g.room}`)}" title="This game's own board: only its players see it">Board</a>
+          ${g.poll ? `<button class="btn ${g.poll.answered || g.role === 'gm' ? 'ghost' : 'primary'} small-btn" data-poll="${esc(g.room)}">📅 ${g.role === 'gm' ? 'Date poll' : g.poll.answered ? 'Dates' : 'Vote on dates'}</button>`
+            : g.role === 'gm' ? `<button class="btn ghost small-btn" data-poll="${esc(g.room)}" title="Offer some dates and let the players say which work">📅 Find a date</button>` : ''}
           ${g.role === 'gm' || me.admin ? `<button class="btn ghost small-btn" data-manage="${esc(g.room)}" title="Players and invite links">Players &amp; invites</button>` : ''}`}
         </div>
       </div>
@@ -239,7 +241,72 @@ function gameCard(g) {
 $('#games').addEventListener('click', (e) => {
   const b = e.target.closest('[data-manage]');
   if (b) openGame(b.dataset.manage);
+  const p = e.target.closest('[data-poll]');
+  if (p) openPoll(p.dataset.poll);
 });
+
+// ---------- date polls: the GM offers dates, players say yes / maybe / no, the GM picks one ----------
+let pollRoom = null;
+const fmtDate = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const localInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+async function openPoll(room) {
+  pollRoom = room;
+  const g = await api('/api/me/games').then((d) => d.games.find((x) => x.room === room)).catch(() => null);
+  $('#poll-title').textContent = `${g?.title || room}: dates`;
+  await renderPoll(g?.role === 'gm');
+  $('#dlg-poll').showModal();
+}
+async function renderPoll(gm) {
+  const box = $('#poll-body');
+  let p;
+  try { p = (await api(`/api/games/${encodeURIComponent(pollRoom)}/poll`)).poll; } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  if (!p || p.closed) {
+    if (!gm) { box.innerHTML = '<p class="muted">There’s no date poll for this game just now.</p>'; return; }
+    // the GM offers some dates: next week, same time, as a start
+    const base = new Date(); base.setDate(base.getDate() + 7); base.setHours(19, 30, 0, 0);
+    box.innerHTML = `<form id="poll-new" class="stack">
+      ${p?.chosen ? `<p class="muted small">Last poll chose ${esc(fmtDate(p.chosen))}.</p>` : ''}
+      <p class="muted small">Offer two to eight dates. Your players say yes, maybe or no to each, then you pick one: it becomes the game's next session.</p>
+      <div class="poll-dates" id="poll-dates">${[0, 1, 2].map((i) => `<div class="row"><input type="datetime-local" name="d" value="${localInput(new Date(base.getTime() + i * 86400e3))}"><button type="button" class="btn ghost small-btn" data-del>✕</button></div>`).join('')}</div>
+      <button type="button" class="btn ghost small-btn" id="poll-add">+ Another date</button>
+      <input name="note" maxlength="300" placeholder="A note (optional): e.g. Session 12, about 3 hours">
+      <button class="btn primary" type="submit">Ask the players</button>
+    </form>`;
+    $('#poll-add').onclick = () => { if ($('#poll-dates').children.length < 8) $('#poll-dates').insertAdjacentHTML('beforeend', `<div class="row"><input type="datetime-local" name="d"><button type="button" class="btn ghost small-btn" data-del>✕</button></div>`); };
+    $('#poll-dates').onclick = (e) => { if (e.target.closest('[data-del]') && $('#poll-dates').children.length > 2) e.target.closest('.row').remove(); };
+    $('#poll-new').onsubmit = async (e) => {
+      e.preventDefault();
+      const dates = [...$('#poll-dates').querySelectorAll('input')].map((x) => x.value).filter(Boolean).map((v) => new Date(v).toISOString());
+      try { await api(`/api/games/${encodeURIComponent(pollRoom)}/poll`, { dates, note: e.target.note.value }); toast('Asked: your players will see it on Your games and in Notifications'); renderPoll(true); loadGames(); } catch (er) { toast(er.message, true); }
+    };
+    return;
+  }
+  const best = p.scores[0];
+  const most = Math.max(1, p.people.length);
+  box.innerHTML = `<div class="stack">
+    ${p.note ? `<p>${esc(p.note)}</p>` : ''}
+    <form id="poll-answer">${p.scores.map((o) => `<div class="poll-opt${o === best && best.score > 0 ? ' best' : ''}">
+      <b>${esc(fmtDate(o.at))}</b>
+      <span class="ans">${['yes', 'maybe', 'no'].map((a) => `<label><input type="radio" name="${o.id}" value="${a}"${p.mine[o.id] === a ? ' checked' : ''}> ${a === 'yes' ? '👍 Yes' : a === 'maybe' ? '🤷 Maybe' : '👎 No'}</label>`).join('')}</span>
+      <span class="tally"><span class="poll-bar"><i style="width:${Math.round((o.score / most) * 100)}%"></i></span>${o.yes} yes · ${o.maybe} maybe · ${o.no} no
+        ${gm ? `<button type="button" class="btn small-btn" data-choose="${o.id}">Choose this</button>` : ''}</span>
+    </div>`).join('')}
+      <button class="btn primary" type="submit">Save my answers</button>
+    </form>
+    <div class="poll-people">${p.people.map((m) => `<span class="${m.answered ? 'done' : ''}">${m.answered ? '✓' : '…'} ${esc(m.name)}</span>`).join('')}</div>
+    ${gm ? '<button type="button" class="btn ghost small-btn" id="poll-close">Close the poll without choosing</button>' : ''}
+  </div>`;
+  $('#poll-answer').onsubmit = async (e) => {
+    e.preventDefault();
+    const answers = Object.fromEntries(p.options.map((o) => [o.id, e.target[o.id]?.value || '']));
+    try { await api(`/api/games/${encodeURIComponent(pollRoom)}/poll/answer`, { answers }); toast('Thanks: your answers are saved'); renderPoll(gm); loadGames(); loadNotes(); } catch (er) { toast(er.message, true); }
+  };
+  box.querySelectorAll('[data-choose]').forEach((b) => { b.onclick = async () => {
+    try { const r = await api(`/api/games/${encodeURIComponent(pollRoom)}/poll/choose`, { option: b.dataset.choose }); toast(`Next session: ${fmtDate(r.nextSession)}`); $('#dlg-poll').close(); loadGames(); } catch (er) { toast(er.message, true); }
+  }; });
+  const c = $('#poll-close');
+  if (c) c.onclick = async () => { if (!confirm('Close this poll without picking a date?')) return; await api(`/api/games/${encodeURIComponent(pollRoom)}/poll/close`, {}).catch(() => {}); renderPoll(true); loadGames(); };
+}
 $('#others').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-takeover]');
   if (!b) return;
@@ -505,7 +572,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- the account page ----------
-const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
+const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
 async function loadAccount() {
   let d;
   try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
@@ -559,7 +626,7 @@ $('#acct-delete').onsubmit = async (e) => {
 };
 
 // ---------- notifications ----------
-const ICON = { game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣' };
+const ICON = { poll: '📅', event: '🎟️', newevent: '✨', game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣' };
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayWord = (iso) => {
   const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
@@ -580,6 +647,9 @@ function noteHtml(i, n) {
     dice: () => `<p>New dice unlocked: <b>${esc(i.title)}</b></p><p class="when">Pick it at the table: Dice ▸ Your dice</p>`,
     achievement: () => `<p>Achievement: <b>${i.icon} ${esc(i.title)}</b></p><p class="when">${esc(i.text)}</p>`,
     review: () => `<p><b>${personLink(i.by)}</b> reviewed <b>${esc(i.title)}</b> <span class="stars-text">${stars(i.stars)}</span></p>${i.text ? `<p class="when">“${esc(i.text)}”</p>` : ''}`,
+    poll: () => `<p><b>${personLink(i.by)}</b> wants to find a date for <b>${esc(i.title)}</b></p>`,
+    event: () => `<p><b>${esc(i.title)}</b> — ${esc(dayWord(i.when))}</p><p class="when">${esc(fmtWhen(i.when))} · ${i.role === 'host' ? 'you’re running it' : i.role === 'seat' ? 'you have a seat' : 'you’re on the waiting list'}</p>`,
+    newevent: () => `<p>New event: <b>${esc(i.title)}</b> by ${personLink(i.by)}</p><p class="when">${esc(fmtWhen(i.when))}</p>`,
     reply: () => `<p><b>${personLink(i.by)}</b>${i.count > 1 ? ` and others (${i.count} replies)` : ''} replied in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
     mention: () => `<p><b>${personLink(i.by)}</b> mentioned you in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
     request: () => `<p><b>${personLink(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
@@ -590,16 +660,20 @@ function noteHtml(i, n) {
     update: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
     review: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
     request: `<button class="btn ghost small-btn" data-manage-game="${esc(i.room)}">Answer</button>`,
+    poll: `<button class="btn small-btn" data-note-poll="${esc(i.room)}">Vote</button>`,
+    event: `<a class="btn ghost small-btn" href="#events" data-close-notes>See it</a>`,
+    newevent: `<a class="btn ghost small-btn" href="#events" data-close-notes>See it</a>`,
     reply: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     mention: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     answer: i.status === 'accepted' ? `<a class="btn small-btn" href="${playUrl(i.room)}">Launch</a>` : '',
   }[i.kind] || '';
   return `<div class="note-item${i.unread ? ' unread' : ''}" data-n="${n}"><span class="ico">${ICON[i.kind]}</span>
-    <div class="body">${line}${i.kind === 'game' ? '' : `<p class="when">${esc(ago(i.at))}</p>`}</div>${action}</div>`;
+    <div class="body">${line}${i.kind === 'game' || i.kind === 'event' ? '' : `<p class="when">${esc(ago(i.at))}</p>`}</div>${action}</div>`;
 }
 async function openNotes() {
   await loadNotes();
-  const games = notes.items.filter((i) => i.kind === 'game'), rest = notes.items.filter((i) => i.kind !== 'game');
+  const soon = (i) => i.kind === 'game' || i.kind === 'event';
+  const games = notes.items.filter(soon), rest = notes.items.filter((i) => !soon(i));
   $('#notes-list').innerHTML = !notes.items.length ? '<p class="empty muted">Nothing new. Games coming up, module updates, dice you unlock, reviews and join requests show here.</p>'
     : `${games.length ? `<h3>Coming up</h3>${games.map(noteHtml).join('')}` : ''}${rest.length ? `<h3>Recent</h3>${rest.map(noteHtml).join('')}` : ''}`;
   $('#dlg-notes').showModal();
@@ -611,6 +685,8 @@ $('#notes-list').addEventListener('click', (e) => {
   if (m) { $('#dlg-notes').close(); location.hash = 'library'; pages.openModule(m.dataset.openModule); }
   if (g) { $('#dlg-notes').close(); openGame(g.dataset.manageGame); }
   if (e.target.closest('.person-link, [data-close-notes]')) $('#dlg-notes').close();
+  const np = e.target.closest('[data-note-poll]');
+  if (np) { $('#dlg-notes').close(); openPoll(np.dataset.notePoll); }
 });
 setInterval(() => { if (me && !document.hidden) loadNotes(); }, 120e3);
 

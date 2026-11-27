@@ -9,14 +9,15 @@ import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './co
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
 import { LADDER } from './diceunlocks.js';
 import { ACHIEVEMENTS } from './achievements.js';
-import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard, mentionsIn } from './forum.js';
+import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard } from './forum.js';
+import { pollScores } from './schedule.js';
 
 export function mountRoutes(core, plus) {
   const {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, forum, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
+  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -82,6 +83,7 @@ export function mountRoutes(core, plus) {
       totalSheets: role === 'gm' ? sheets.length : undefined,
       // from the campaign page
       title: normalPage(d?.page).title, nextSession: normalPage(d?.page).nextSession,
+      poll: (() => { const p = schedule.poll(id); return p && !p.closed ? { answered: !!p.answers[user.name], options: p.options.length } : null; })(),
       blurb: normalPage(d?.page).description.replace(/[*_#>`\[\]]/g, '').split(/\n{2,}/)[0].slice(0, 220),
       lastWriteup: normalPage(d?.page).log.at(-1)?.title || '',
     };
@@ -444,6 +446,18 @@ export function mountRoutes(core, plus) {
     }
     // dice you've earned
     for (const d of fresh.diceLog || []) items.push({ kind: 'dice', at: d.at, title: DICE_LABEL[d.finish] || d.finish, finish: d.finish });
+    // date polls in your games you haven't answered, and events you've signed up for (or are running) soon
+    for (const room of Object.keys(fresh.games || {})) {
+      const p = schedule.poll(room);
+      if (p && !p.closed && !p.answers[fresh.name] && p.by !== fresh.name) items.push({ kind: 'poll', at: p.created, title: gameSummary(room, fresh).title || room, room, by: p.by });
+    }
+    for (const e of schedule.upcoming()) {
+      const t = Date.parse(e.at);
+      const mine = e.by === fresh.name ? 'host' : e.signups.includes(fresh.name) ? 'seat' : e.waiting.includes(fresh.name) ? 'waiting' : null;
+      if (mine && t > now && t < now + 14 * 86400e3) items.push({ kind: 'event', at: t - 2 * 86400e3, when: e.at, title: e.title, event: e.id, role: mine });
+      // a new event in a game system you like
+      else if (!mine && e.by !== fresh.name && (fresh.profile?.systems || []).includes(e.ruleset) && t > now) items.push({ kind: 'newevent', at: e.created, title: e.title, event: e.id, by: e.by, when: e.at });
+    }
     // the forum: replies in threads you've posted in (one line per thread) and posts that @mention you
     const perThread = new Map();
     for (const a of forum.activityFor(fresh.name, (b) => canSee(fresh, b))) {
@@ -473,12 +487,92 @@ export function mountRoutes(core, plus) {
       if (r.decided && (r.status === 'accepted' || r.status === 'declined')) items.push({ kind: 'answer', at: r.decided, title: gameSummary(r.room, fresh).title || r.room, room: r.room, status: r.status });
     }
     const read = fresh.notesRead || 0;
-    const recent = items.filter((i) => i.kind !== 'game').sort((a, b) => b.at - a.at).slice(0, 40);
-    const games = items.filter((i) => i.kind === 'game').sort((a, b) => Date.parse(a.when) - Date.parse(b.when));
+    const soon = (i) => i.kind === 'game' || i.kind === 'event';
+    const recent = items.filter((i) => !soon(i)).sort((a, b) => b.at - a.at).slice(0, 40);
+    const games = items.filter(soon).sort((a, b) => Date.parse(a.when) - Date.parse(b.when));
     const want = (i) => fresh.notePrefs?.[i.kind] !== false;
     const all = [...games, ...recent].filter(want).map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
     return { items: all, unread: all.filter((i) => i.unread).length };
   }
+  // ---------- scheduling polls: the GM offers dates, players answer, the GM picks the next session ----------
+  const member = [signedIn, (req, res, next) => (req.user.games?.[req.params.room] || req.user.admin ? next() : res.status(404).json({ error: "That game isn't yours" }))];
+  const pollFor = (room, name) => {
+    const p = schedule.poll(room);
+    if (!p) return null;
+    const av = accounts.avatars();
+    return { ...p, scores: pollScores(p), mine: p.answers[name] || {}, people: accounts.membersOf(room).map((m) => ({ name: m.name, role: m.role, avatar: av[m.name] || null, answered: !!p.answers[m.name] })) };
+  };
+  app.get('/api/games/:room/poll', ...member, (req, res) => res.set('Cache-Control', 'no-cache').json({ poll: pollFor(req.params.room, req.user.name) }));
+  app.post('/api/games/:room/poll', ...body, ...manager, (req, res) => {
+    try { schedule.openPoll(req.params.room, req.user.name, req.body?.dates, req.body?.note); res.json({ poll: pollFor(req.params.room, req.user.name) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/games/:room/poll/answer', ...body, ...member, (req, res) => {
+    try { schedule.answer(req.params.room, req.user.name, req.body?.answers || {}); res.json({ poll: pollFor(req.params.room, req.user.name) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/games/:room/poll/choose', ...body, ...manager, (req, res) => {
+    try {
+      const p = schedule.choose(req.params.room, String(req.body?.option || ''));
+      // the chosen date becomes the game's next session (on its campaign page, and everyone's Your games)
+      const room = getRoom(req.params.room);
+      room.page = { ...normalPage(room.page), nextSession: p.chosen };
+      sendPage(room); save(room);
+      res.json({ poll: pollFor(req.params.room, req.user.name), nextSession: p.chosen });
+    } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/games/:room/poll/close', jsonOnly, ...manager, (req, res) => { schedule.closePoll(req.params.room); res.json({ ok: true }); });
+
+  // ---------- events: one-off nights for the whole server, with seats to sign up for ----------
+  const eventOut = (e, name) => {
+    const av = accounts.avatars();
+    const face = (n) => ({ name: n, avatar: av[n] || null });
+    return { ...e, host: face(e.by), signups: e.signups.map(face), waiting: e.waiting.map(face), mine: e.by === name, seat: e.signups.includes(name) ? 'seat' : e.waiting.includes(name) ? 'waiting' : null, free: Math.max(0, e.seats - e.signups.length) };
+  };
+  const eventOk = (req, res) => {
+    const e = schedule.event(String(req.params.id || ''));
+    if (!e || e.cancelled) { res.status(404).json({ error: 'That event has gone' }); return null; }
+    return e;
+  };
+  app.get('/api/events', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ events: schedule.upcoming().map((e) => eventOut(e, req.user.name)) }));
+  app.post('/api/events', ...body, signedIn, (req, res) => {
+    try { res.json({ event: eventOut(schedule.createEvent(req.user.name, req.body || {}), req.user.name) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/events/:id', ...body, signedIn, (req, res) => {
+    const e = eventOk(req, res); if (!e) return;
+    if (e.by !== req.user.name && !req.user.admin) return res.status(403).json({ error: 'Only whoever’s running it can change it' });
+    try { res.json({ event: eventOut(schedule.updateEvent(e.id, req.body || {}), req.user.name) }); } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/events/:id/signup', ...body, signedIn, (req, res) => {
+    const e = eventOk(req, res); if (!e) return;
+    try {
+      if (req.body?.on === false) schedule.withdraw(e.id, req.user.name); else schedule.signUp(e.id, req.user.name);
+      res.json({ event: eventOut(schedule.event(e.id), req.user.name) });
+    } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/events/:id/cancel', jsonOnly, signedIn, (req, res) => {
+    const e = eventOk(req, res); if (!e) return;
+    if (e.by !== req.user.name && !req.user.admin) return res.status(403).json({ error: 'Only whoever’s running it can cancel it' });
+    schedule.cancel(e.id); res.json({ ok: true });
+  });
+  /** Turn an event into a game: its host is the GM, everyone with a seat is a player, the date is the next session. */
+  app.post('/api/events/:id/game', jsonOnly, signedIn, (req, res) => {
+    const e = eventOk(req, res); if (!e) return;
+    if (e.by !== req.user.name) return res.status(403).json({ error: 'Only whoever’s running it can do that' });
+    if (e.room && (rooms.has(e.room) || fs.existsSync(path.join(ROOMS_DIR, `${e.room}.json`)))) return res.json({ room: e.room });
+    let id = slugOf(e.title) || 'one-shot';
+    for (let i = 2; accounts.roomTaken(id) || rooms.has(id) || fs.existsSync(path.join(ROOMS_DIR, `${id}.json`)); i++) id = `${slugOf(e.title) || 'one-shot'}-${i}`.slice(0, 40);
+    accounts.setRole(req.user.name, id, 'gm');
+    for (const n of e.signups) if (accounts.user(n)) accounts.setRole(n, id, 'player');
+    const room = getRoom(id);
+    room.page = { ...normalPage(room.page), title: e.title, description: e.about, nextSession: e.at };
+    if (RULESETS[e.ruleset]) {
+      room.settings.ruleset = e.ruleset;
+      for (const sc of room.scenes) if (!sc.map.image) Object.assign(sc.map, RULESETS[e.ruleset].grid);
+    }
+    save(room);
+    schedule.setRoom(e.id, id);
+    res.json({ room: id });
+  });
+
   // ---------- the forum: server boards (and one per game system) for everyone, a board per game for its players ----------
   const systemBoards = () => Object.entries(RULESETS).filter(([id]) => id !== 'generic').map(([id, r]) => ({ id: `sys:${id}`, name: r.name, about: `Talk about ${r.name}`, system: id }));
   const roomOf = (board) => (isGameBoard(board) ? board.slice(5) : null);

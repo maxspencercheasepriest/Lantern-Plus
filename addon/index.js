@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Accounts, readCookie } from './accounts.js';
 import { Modules, Vault, Lfg } from './community.js';
 import { Forum } from './forum.js';
+import { Schedule } from './schedule.js';
 import { startBackups, keepQuickTunnel } from './serveredition.js';
 import { mountRoutes } from './routes.js';
 import { diceProgress, freshUnlocks, LADDER } from './diceunlocks.js';
@@ -36,7 +37,7 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  * (start.mjs); left out for a plain `npm start` with logins.
  */
 export function lanternPlus(opts = {}) {
-  let accounts, modules, vault, lfg, forum, stopBackups, quickTunnel, coreRef;
+  let accounts, modules, vault, lfg, forum, schedule, stopBackups, quickTunnel, coreRef;
   const wrapups = new Map(); // room → the open end-of-session vote
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
   const progressOf = (u) => {
@@ -112,6 +113,7 @@ export function lanternPlus(opts = {}) {
       vault = new Vault(DATA_DIR);
       lfg = new Lfg(DATA_DIR);
       forum = new Forum(DATA_DIR);
+      schedule = new Schedule(DATA_DIR);
       const SE = opts.serverEdition;
       if (SE && SE.backupDays !== 0) stopBackups = startBackups(DATA_DIR, { keep: SE.backupDays ?? 14, log });
       if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log, tunnel: coreTunnel() });
@@ -119,7 +121,7 @@ export function lanternPlus(opts = {}) {
       // our pages and browser files
       app.use('/plus', express.static(PUBLIC));
       for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
-      mountRoutes(core, { accounts, modules, vault, lfg, forum, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
+      mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
     },
 
     /** Who's joining: from their login, and only into a game that's theirs. */

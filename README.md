@@ -61,6 +61,12 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Finding a date, and events
+
+**Date polls.** On a game's card the GM presses **📅 Find a date**, offers two to eight dates and times, and the players answer yes, maybe or no to each (**Vote on dates** on their card, and in Notifications). The best date is highlighted; the GM presses **Choose this** and it becomes the game's next session (on the campaign page and everyone's Your games).
+
+**Events.** **Events** in the top menu is the server's calendar of one-offs: a one-shot, a games night, a convention slot. Anyone can post one with a date, a number of seats, the game system, how long it'll be and what to expect. Others **Take a seat**; once it's full they join a waiting list, and move up if someone drops out. People who like that game system (on their Account page) hear about new events in Notifications, and everyone signed up is reminded as it gets close. When you're ready, **Make it a game** creates the game with you as GM, everyone with a seat as a player, and the event's date as its first session.
+
 ### End of session: kudos and awards
 
 At the end of a game the GM presses **End session…** on the campaign page. Everyone at the table gets a short wrap-up:
