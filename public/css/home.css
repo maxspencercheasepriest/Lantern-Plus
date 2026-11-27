@@ -86,6 +86,13 @@ body.home { overflow: auto; height: auto; min-height: 100%; }
 .profile-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .profile-card h3 { margin: 0; font: 600 15px var(--display); }
 .profile-top { display: flex; gap: 12px; align-items: center; }
+.avatar { overflow: hidden; }
+.avatar.photo { color: transparent; background-size: cover; background-position: center; }
+.avatar-pick { cursor: pointer; position: relative; }
+.avatar-pick:hover::after { content: '📷'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; background: rgba(0, 0, 0, .45); color: #fff; }
+.photo-links { display: flex; gap: 10px; margin-top: 3px; font-size: 12px; }
+.photo-links .linkish { cursor: pointer; }
+.mini-avatar { width: 22px; height: 22px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; font: 600 11px var(--sans); color: #1a1205; background: var(--amber, #e8a33d) center / cover; vertical-align: middle; margin-right: 6px; }
 .avatar { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font: 600 24px var(--display); color: #1a1205; background: radial-gradient(circle at 40% 35%, var(--amber-2, #f3c26b), var(--amber, #e8a33d)); flex: none; }
 .profile-stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
 .profile-stats dt { color: var(--muted); }

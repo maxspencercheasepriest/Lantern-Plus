@@ -57,6 +57,10 @@ cd Lantern-Plus
 GM_PASSWORD=pick-something DATA_DIR=./data npm start
 ```
 
+### Profile photos
+
+On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
+
 ### Marketplace and library
 
 Lantern Server has a **Marketplace** of campaigns and scenarios published by the GMs on it, and everyone has their own **Library** of the ones they've added.

@@ -256,3 +256,31 @@ test('ACCOUNTS=1: signing up, every campaign for admins, new games with a name, 
   assert.ok((await gm.req('/api/admin/users')).data.users.find((u) => u.name === 'Kirsty').playMs >= 1000, 'admins see it');
   await gm.req('/api/admin/settings', { openSignup: false });
 });
+
+test('ACCOUNTS=1: profile photos — real pictures only, shown to signed-in people, replaced and removed', async () => {
+  const gm = browser('198.51.100.23'), stranger = browser('198.51.100.24'); // their own addresses: logins are rate-limited
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  const send = (who, bytes, type = 'image/jpeg') => {
+    const fd = new FormData();
+    fd.append('file', new Blob([bytes], { type }), 'photo.jpg');
+    return fetch(`${URL}/api/me/avatar`, { method: 'POST', body: fd, headers: who.cookie ? { cookie: who.cookie } : {} });
+  };
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+  assert.equal((await send(stranger, jpeg)).status, 401, 'log in first');
+  assert.equal((await send(gm, Buffer.from('<svg onload=alert(1)>'), 'image/svg+xml')).status, 400, 'not a photo');
+  assert.equal((await send(gm, Buffer.alloc(3 * 1024 * 1024, 1))).status, 400, 'too big');
+  const first = await (await send(gm, jpeg)).json();
+  assert.match(first.avatar, /^\/uploads\/[a-f0-9]{24}\.jpg$/);
+  assert.equal((await fetch(`${URL}${first.avatar}`)).status, 200);
+  assert.equal((await gm.req('/api/auth/status')).data.user.avatar, first.avatar);
+  assert.equal((await gm.req('/api/avatars')).data.avatars.Flick, first.avatar);
+  assert.equal((await stranger.req('/api/avatars')).status, 401);
+  // a new photo replaces the old one, and the old file goes
+  const second = await (await send(gm, jpeg)).json();
+  assert.notEqual(second.avatar, first.avatar);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await fetch(`${URL}${first.avatar}`)).status, 404);
+  assert.equal((await gm.req('/api/me/avatar/delete', {})).status, 200);
+  assert.equal((await gm.req('/api/auth/status')).data.user.avatar, null);
+  assert.deepEqual((await gm.req('/api/avatars')).data.avatars, {});
+});

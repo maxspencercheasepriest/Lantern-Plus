@@ -75,3 +75,41 @@ async function openVault(ruleset) {
     };
   }
 }
+
+// ---------- profile photos at the table: in the "who's here" chips and beside chat messages ----------
+let avatars = {};
+let fetched = 0;
+async function loadAvatars(force = false) {
+  if (!store.account || (!force && Date.now() - fetched < 30e3)) return;
+  fetched = Date.now();
+  try { avatars = (await (await fetch('/api/avatars')).json()).avatars || {}; } catch { /* keep what we had */ }
+  decorate();
+}
+const face = (name) => {
+  const url = avatars[name];
+  if (!url) return null;
+  const i = document.createElement('img');
+  i.className = 'plus-face';
+  i.src = url; i.alt = ''; i.loading = 'lazy';
+  return i;
+};
+function decorate() {
+  for (const chip of document.querySelectorAll('#presence > span')) {
+    if (chip.querySelector('.plus-face')) continue;
+    const name = chip.textContent.replace(/^●\s*/, '').trim();
+    const f = face(name);
+    if (f) chip.prepend(f);
+  }
+  for (const who of document.querySelectorAll('#chat-log .who > span:first-child')) {
+    if (who.previousElementSibling?.classList.contains('plus-face')) continue;
+    const f = face(who.textContent.trim());
+    if (f) who.before(f);
+  }
+}
+socket.on('presence', (users) => {
+  // someone new, or someone without a photo yet: ask again (at most every 30 seconds)
+  loadAvatars(users.some((u) => !(u.name in avatars)) && Date.now() - fetched > 30e3);
+  setTimeout(decorate, 0); // after the core has drawn the chips
+});
+new MutationObserver(() => decorate()).observe(document.getElementById('chat-log') || document.body, { childList: true });
+store.on?.('ext', () => loadAvatars(true));

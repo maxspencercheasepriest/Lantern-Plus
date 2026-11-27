@@ -168,7 +168,8 @@ async function showDash() {
 // the profile panel: who you are, since when, and how long you've played
 function renderProfile(games) {
   $('#me-name').textContent = me.name;
-  $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
+  paintAvatar($('#me-avatar'), me);
+  $('#me-photo-remove').hidden = !me.avatar;
   $('#me-role').textContent = me.admin ? 'Admin' : `${games.filter((g) => g.role === 'gm').length ? 'GM and player' : 'Player'}`;
   $('#me-since').textContent = me.created ? longDate(me.created) : '—';
   $('#me-hours').textContent = hoursOf(me.playMs);
@@ -312,7 +313,7 @@ async function renderGame() {
   try { d = await api(`/api/games/${encodeURIComponent(gameRoom)}`); } catch (e) { $('#dlg-game-error').textContent = e.message; return; }
   $('#members').innerHTML = d.members.map((m) => `
     <li data-name="${esc(m.name)}">
-      <span class="grow">${esc(m.name)}${m.name === me.name ? ' <span class="muted small">(you)</span>' : ''}</span>
+      <span class="grow">${miniAvatar(m)}${esc(m.name)}${m.name === me.name ? ' <span class="muted small">(you)</span>' : ''}</span>
       <select data-role>${['player', 'gm'].map((r) => `<option value="${r}"${m.role === r ? ' selected' : ''}>${r === 'gm' ? 'GM' : 'Player'}</option>`).join('')}</select>
       <button class="btn ghost danger" data-remove title="Take them out of this game (their account stays)">Remove</button>
     </li>`).join('') || '<li class="muted">Nobody yet.</li>';
@@ -423,6 +424,49 @@ $('#add-member').onsubmit = async (e) => {
   } catch (err) { $('#dlg-game-error').textContent = err.message; }
 };
 
+// ---------- profile photo ----------
+/** Your photo in a round box, or the first letter of your name. */
+function paintAvatar(el, u) {
+  const kids = [...el.children];
+  el.textContent = u.avatar ? '' : (u.name[0] || '?').toUpperCase();
+  el.append(...kids);
+  el.style.backgroundImage = u.avatar ? `url("${u.avatar}")` : '';
+  el.classList.toggle('photo', !!u.avatar);
+}
+const miniAvatar = (u) => `<span class="mini-avatar" ${u.avatar ? `style="background-image:url('${esc(u.avatar)}')"` : ''}>${u.avatar ? '' : esc((u.name[0] || '?').toUpperCase())}</span>`;
+
+/** A square crop of the middle, 256 pixels, as a JPEG: small, and without a phone photo's hidden location. */
+async function squarePhoto(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch { throw new Error("That doesn't look like a photo — try a JPEG or PNG"); }
+  const side = Math.min(img.width, img.height), out = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = out;
+  cv.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+  return new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error("That photo didn't work"))), 'image/jpeg', 0.88));
+}
+async function choosePhoto(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const fd = new FormData();
+    fd.append('file', await squarePhoto(file), 'photo.jpg');
+    const r = await fetch('/api/me/avatar', { method: 'POST', body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "That photo didn't upload");
+    me.avatar = j.avatar;
+    paintAvatar($('#me-avatar'), me);
+    $('#me-photo-remove').hidden = false;
+    toast('Photo saved — everyone sees it next to your name');
+  } catch (err) { toast(err.message, true); }
+}
+$('#me-photo').onchange = choosePhoto;
+$('#me-photo-2').onchange = choosePhoto;
+$('#me-photo-remove').onclick = async () => {
+  try { await api('/api/me/avatar/delete', {}); me.avatar = null; paintAvatar($('#me-avatar'), me); $('#me-photo-remove').hidden = true; } catch (err) { toast(err.message, true); }
+};
+
 // ---------- password ----------
 $('#btn-password').onclick = () => { $('#password-form').reset(); $('#password-error').textContent = ''; $('#dlg-password').showModal(); };
 $('#password-form').onsubmit = async (e) => {
@@ -509,7 +553,7 @@ async function renderAdmin() {
   $('#users').innerHTML = users.map((u) => {
     const games = Object.entries(u.games).map(([r, role]) => `${esc(r)}${role === 'gm' ? ' (GM)' : ''}`).join(', ');
     return `<li data-name="${esc(u.name)}">
-      <span class="grow"><strong>${esc(u.name)}</strong>${u.admin ? ' <span class="badge gm">Admin</span>' : ''}<br><span class="muted small">${games || 'No games'}</span>
+      <span class="grow">${miniAvatar(u)}<strong>${esc(u.name)}</strong>${u.admin ? ' <span class="badge gm">Admin</span>' : ''}<br><span class="muted small">${games || 'No games'}</span>
         <br><span class="muted small">Joined ${u.created ? esc(longDate(u.created)) : 'before dates were kept'} · played ${esc(hoursOf(u.playMs))}${u.lastPlayed ? ` · last ${esc(ago(u.lastPlayed))}` : ''}</span></span>
       <button class="btn ghost" data-reset>Reset password</button>
       ${u.name === me.name ? '' : `<button class="btn ghost" data-admin="${u.admin ? '0' : '1'}">${u.admin ? 'Remove admin' : 'Make admin'}</button>

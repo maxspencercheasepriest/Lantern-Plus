@@ -413,6 +413,27 @@ export function mountRoutes(core, plus) {
       } catch (e) { fail400(res, e); } finally { fs.rm(req.file.path, { force: true }, () => {}); }
     });
 
+  // ---------- profile photos ----------
+  // The browser crops and shrinks the photo first (and that drops a phone photo's location), so they're small.
+  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+  const photoKind = (b) => (b[0] === 0xff && b[1] === 0xd8 ? 'jpg' : b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png'
+    : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : null);
+  const dropOldPhoto = (url) => { if (url) fs.rm(path.join(UPLOAD_DIR, path.basename(url)), { force: true }, () => {}); };
+  app.post('/api/me/avatar', signedIn, (req, res, next) => avatarUpload.single('file')(req, res, (err) => (err ? res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is too big — try a smaller one' : "That photo didn't upload" }) : next())), (req, res) => {
+    const kind = req.file && photoKind(req.file.buffer);
+    if (!kind) return res.status(400).json({ error: 'Choose a photo (JPEG, PNG or WebP)' });
+    const name = `${crypto.randomBytes(12).toString('hex')}.${kind}`;
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    fs.writeFileSync(path.join(UPLOAD_DIR, name), req.file.buffer);
+    try { dropOldPhoto(accounts.setAvatar(req.user.name, `/uploads/${name}`)); } catch (e) { return fail400(res, e); }
+    res.json({ avatar: `/uploads/${name}` });
+  });
+  app.post('/api/me/avatar/delete', jsonOnly, signedIn, (req, res) => {
+    dropOldPhoto(accounts.setAvatar(req.user.name, null));
+    res.json({ ok: true });
+  });
+  app.get('/api/avatars', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ avatars: accounts.avatars() }));
+
   app.get('/api/games/:room', ...manager, (req, res) => {
     res.json({ members: accounts.membersOf(req.params.room), invites: accounts.invitesFor(req.params.room) });
   });
@@ -499,6 +520,7 @@ export function mountRoutes(core, plus) {
   });
   app.post('/api/admin/users/:name/delete', jsonOnly, ...adminOnly, (req, res) => {
     if (req.params.name.toLowerCase() === req.user.name.toLowerCase()) return res.status(400).json({ error: "You can't delete yourself" });
-    try { accounts.deleteUser(req.params.name); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+    const photo = accounts.user(req.params.name)?.avatar;
+    try { accounts.deleteUser(req.params.name); dropOldPhoto(photo); res.json({ ok: true }); } catch (e) { fail400(res, e); }
   });
 }

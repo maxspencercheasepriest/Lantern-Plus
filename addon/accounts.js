@@ -25,6 +25,7 @@ export function cleanAccountName(n) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u.test(s)) return null;
   return s;
 }
+const AVATAR = /^\/uploads\/[a-f0-9]{16,40}\.(png|jpe?g|webp)$/;
 export const okRoom = (r) => typeof r === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r);
 
 export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -70,7 +71,21 @@ export class Accounts {
   setOpenSignup(on) { this.data.settings = { ...(this.data.settings || {}), openSignup: !!on }; this.save(); }
   user(name) { return this.data.users[key(name)] || null; }
   publicUser(u) {
-    return u && { name: u.name, admin: !!u.admin, games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null };
+    return u && { name: u.name, admin: !!u.admin, avatar: u.avatar || null, games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null };
+  }
+  /** A profile photo: an /uploads/ picture, or null to go back to the letter. Returns the photo it replaced. */
+  setAvatar(name, url) {
+    const u = this.user(name);
+    if (!u) throw new Error('No such person');
+    if (url !== null && !AVATAR.test(url)) throw new Error("That photo didn't save — try another");
+    const old = u.avatar || null;
+    if (url) u.avatar = url; else delete u.avatar;
+    this.save();
+    return old;
+  }
+  /** Everyone's photo, by name: for the table and the people lists. */
+  avatars() {
+    return Object.fromEntries(Object.values(this.data.users).filter((u) => u.avatar).map((u) => [u.name, u.avatar]));
   }
   /** Time someone spent at a game's table (counted by the server while they're joined). */
   addPlayTime(name, room, ms) {
@@ -137,7 +152,7 @@ export class Accounts {
   roleIn(name, room) { return this.user(name)?.games?.[room] || null; }
   canManage(name, room) { const u = this.user(name); return !!u && (u.admin || u.games[room] === 'gm'); }
   membersOf(room) {
-    return Object.values(this.data.users).filter((u) => u.games[room]).map((u) => ({ name: u.name, role: u.games[room] }))
+    return Object.values(this.data.users).filter((u) => u.games[room]).map((u) => ({ name: u.name, role: u.games[room], avatar: u.avatar || null }))
       .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'gm' ? -1 : 1));
   }
   // a game nobody is in yet can be claimed by whoever creates it

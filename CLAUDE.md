@@ -1,12 +1,12 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.28.3** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.29.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
 ## How it fits together
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.29.0 since Plus 0.28.3): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.30.0, custom dice, since Plus 0.29.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -18,7 +18,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 ## Testing
 
-- `(cd core && npm ci) && npm ci && npm test` runs `test/*.test.js` (16 tests: accounts on port 3996, community on 3994, serveredition). The server tests spawn `start-dev.js` (core + add-on).
+- `(cd core && npm ci) && npm ci && npm test` runs `test/*.test.js` (17 tests: accounts on port 3996, community on 3994, serveredition). The server tests spawn `start-dev.js` (core + add-on).
 - Browser checks: `PORT=… GM_PASSWORD=… DATA_DIR=<scratch> node start-dev.js`, then Python Playwright as in the core's notes. In-game buttons from the add-on carry `data-ext="campaign:0"` etc.
 - Build and run a real package: `node scripts/build-server.js linux-x64 --node-from $(which node)`, unzip `dist/…`, write a `lantern.json` (`port`, `gmPassword`, `backupDays: 0`), `./node/bin/node start.mjs`.
 
@@ -34,6 +34,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **The `.lantern` format** lives in the core's `modulefile.js` (since core 0.29.0, which also opens modules in the desktop app and at the table): `community.js` loads it from `app/` (package) or `core/` (this repo) at start-up and re-exports `writeLantern`/`readLantern`/`LANTERN_MIME`/…; `Modules.importFrom` is `unpackModule` + `adoptImport`. Exports are served as `application/x-lantern-module`. Don't fork the format here: change it in the core and move the submodule.
 - The temporary address file (`data/temporary-address.txt`) is deleted when the tunnel starts or stops, so an old address never survives a restart (0.28.3).
+- **Profile photos** (0.29.0): `user.avatar` = an `/uploads/<24 hex>.jpg|png|webp` path (`Accounts.setAvatar`, `avatars()`, `publicUser` and `membersOf` include it). `POST /api/me/avatar` (signed in, memory upload ≤ 2 MB, bytes checked: JPEG/PNG/WebP only, the old file is deleted), `POST /api/me/avatar/delete`, `GET /api/avatars` (signed in: `{name: url}`); deleting an account deletes its photo. The browser (home.js `squarePhoto`) crops to a 256 px square JPEG first, which also strips EXIF/GPS. Shown on the profile card, Players & invites, People, and at the table by plus.js (`.plus-face` in `#presence` chips and chat `.who`, refetched at most every 30 s when someone new turns up). Custom dice from core 0.30.0 are per campaign by name; with logins that's the account name.
 - A `.lantern` file whose `meta.visibility` is `private` imports as private (it can't be exported again). Flick's Masks of Nyarlathotep module was made that way in the sandbox from his own copies (book, Keeper booklet, Companion handouts, a maps zip) and handed to him: never commit it or anything from it.
 
 ## Rules

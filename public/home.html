@@ -87,7 +87,12 @@
       </main>
       <aside class="profile">
         <div class="profile-card">
-          <div class="profile-top"><span class="avatar" id="me-avatar"></span><div><strong id="me-name"></strong><div class="muted small" id="me-role"></div></div></div>
+          <div class="profile-top">
+            <label class="avatar avatar-pick" id="me-avatar" title="Choose a profile photo"><input type="file" id="me-photo" accept="image/*" hidden></label>
+            <div><strong id="me-name"></strong><div class="muted small" id="me-role"></div>
+              <div class="photo-links"><label class="linkish">Change photo<input type="file" id="me-photo-2" accept="image/*" hidden></label>
+              <button type="button" class="linkish" id="me-photo-remove" hidden>Remove</button></div></div>
+          </div>
           <dl class="profile-stats">
             <dt>Member since</dt><dd id="me-since"></dd>
             <dt>Time played</dt><dd id="me-hours"></dd>
