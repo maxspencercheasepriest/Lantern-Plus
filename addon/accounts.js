@@ -83,6 +83,8 @@ export class Accounts {
     this.save();
     return old;
   }
+  /** The dice materials someone has been told about (so each unlock is announced once). */
+  setDiceSeen(name, list) { const u = this.user(name); if (!u) return; u.diceSeen = list; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */
   avatars() {
     return Object.fromEntries(Object.values(this.data.users).filter((u) => u.avatar).map((u) => [u.name, u.avatar]));

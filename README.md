@@ -61,6 +61,22 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Earned dice
+
+Everyone has the everyday dice finishes (gloss, matte, metal, glass, pearl). The seven materials are earned by playing on this server, counted from your account:
+
+| Material | Unlocks |
+|---|---|
+| Stone | when you join your first game |
+| Wood | when you're in 5 games |
+| Bone | after 5 hours at the table |
+| Gold leaf | after 10 hours |
+| Galaxy | after 25 hours |
+| Molten | after 50 hours |
+| Eldritch | after 100 hours |
+
+You get a "New dice unlocked!" message at the table the moment you earn one (or next time you join, if it happened elsewhere). Locked materials show in **Dice → Your dice** with how far you've got, and your profile on **Your games** shows the next one. The ladder is `LADDER` in `addon/diceunlocks.js`. In the free desktop app, every material is unlocked.
+
 ### Marketplace and library
 
 Lantern Server has a **Marketplace** of campaigns and scenarios published by the GMs on it, and everyone has their own **Library** of the ones they've added.

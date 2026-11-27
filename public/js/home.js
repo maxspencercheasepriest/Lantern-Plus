@@ -166,7 +166,13 @@ async function showDash() {
 }
 
 // the profile panel: who you are, since when, and how long you've played
-function renderProfile(games) {
+const DICE_NAMES = { stone: 'Stone', wood: 'Wood', bone: 'Bone', gold: 'Gold leaf', galaxy: 'Galaxy', molten: 'Molten', eldritch: 'Eldritch' };
+function renderProfile(games, dice) {
+  if (dice) {
+    $('#me-dice').textContent = `${dice.unlocked} of ${dice.of} materials`;
+    $('#me-dice-next').hidden = false;
+    $('#me-dice-next').textContent = dice.next ? `🎲 Next dice: ${DICE_NAMES[dice.next.finish] || dice.next.finish} — ${dice.next.need}.` : '🎲 Every dice material unlocked.';
+  }
   $('#me-name').textContent = me.name;
   paintAvatar($('#me-avatar'), me);
   $('#me-photo-remove').hidden = !me.avatar;
@@ -191,7 +197,7 @@ async function loadGames() {
   const sorted = [...data.games].map((g) => ({ ...g, gameMs: me.gameMs?.[g.room] || 0 }))
     .sort((a, b) => (upcoming(b) - upcoming(a)) || (upcoming(a) ? Date.parse(a.nextSession) - Date.parse(b.nextSession) : b.played - a.played));
   box.innerHTML = sorted.map(gameCard).join('');
-  renderProfile(data.games);
+  renderProfile(data.games, data.dice);
   // admins: every other campaign on the server
   const others = data.others || [];
   $('#others-section').hidden = !others.length;

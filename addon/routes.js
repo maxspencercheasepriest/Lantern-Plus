@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { readCookie, sessionCookie } from './accounts.js';
 import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
+import { diceProgress, LADDER } from './diceunlocks.js';
 
 export function mountRoutes(core, plus) {
   const {
@@ -175,7 +176,8 @@ export function mountRoutes(core, plus) {
       others = [...ids].filter((id) => !req.user.games[id]).map((id) => ({ ...gameSummary(id, req.user), gms: accounts.membersOf(id).filter((m) => m.role === 'gm').map((m) => m.name) }))
         .sort((a, b) => b.played - a.played);
     }
-    res.json({ user: accounts.publicUser(req.user), games, others });
+    const d = diceProgress(req.user);
+    res.json({ user: accounts.publicUser(req.user), games, others, dice: { unlocked: d.unlocked.length, of: LADDER.length, next: d.next } });
   });
 
   app.get('/api/games/:room/thumb', signedIn, (req, res) => {

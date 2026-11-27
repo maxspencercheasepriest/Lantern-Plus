@@ -12,6 +12,7 @@ import { Accounts, readCookie } from './accounts.js';
 import { Modules, Vault, Lfg } from './community.js';
 import { startBackups, keepQuickTunnel } from './serveredition.js';
 import { mountRoutes } from './routes.js';
+import { diceProgress, freshUnlocks } from './diceunlocks.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, '..', 'public');
@@ -32,13 +33,14 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  * (start.mjs); left out for a plain `npm start` with logins.
  */
 export function lanternPlus(opts = {}) {
-  let accounts, modules, vault, lfg, stopBackups, quickTunnel;
+  let accounts, modules, vault, lfg, stopBackups, quickTunnel, coreRef;
   return {
     home: true, // "/" without a game goes to Your games
     clientScripts: ['/plus/js/plus.js'],
 
     setup(core) {
       const { app, express, DATA_DIR, UPLOAD_DIR, log } = core;
+      coreRef = core;
       // the PDF library is made a little later in the core: reach it when it's needed
       const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
       accounts = new Accounts(DATA_DIR);
@@ -64,8 +66,32 @@ export function lanternPlus(opts = {}) {
       return { name: u.name, isGM: role === 'gm' };
     },
 
-    /** Time at the table, onto the account. */
-    playTime(name, room, ms) { accounts?.addPlayTime(name, room, ms); },
+    /** Time at the table, onto the account; crossing a line on the dice ladder tells them at the table. */
+    playTime(name, room, ms) {
+      accounts?.addPlayTime(name, room, ms);
+      const u = accounts?.user(name);
+      if (!u) return;
+      const p = diceProgress(u);
+      const { fresh, seen } = freshUnlocks(p, u.diceSeen);
+      if (!fresh.length) return;
+      accounts.setDiceSeen(name, seen);
+      for (const s of coreRef?.io?.sockets?.sockets?.values?.() || []) {
+        if (s.data?.name === name) s.emit('dice:unlocks', { locked: p.locked, next: p.next, fresh });
+      }
+    },
+
+    /** Dice materials still to earn (the core's Dice tab), and any earned since they last joined a table. */
+    diceUnlocks(name, { joining } = {}) {
+      const u = accounts?.user(name);
+      if (!u) return null;
+      const p = diceProgress(u);
+      const out = { locked: p.locked, next: p.next, fresh: [] };
+      if (joining) {
+        const { fresh, seen } = freshUnlocks(p, u.diceSeen);
+        if (fresh.length) { accounts.setDiceSeen(name, seen); out.fresh = fresh; }
+      }
+      return out;
+    },
 
     /** The character vault's socket events. */
     socket({ socket, guard, ok, me, room, core }) {

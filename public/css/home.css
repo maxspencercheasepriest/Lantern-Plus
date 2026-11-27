@@ -161,3 +161,5 @@ body.home { overflow: auto; height: auto; min-height: 100%; }
 .lfg-fields { display: grid; gap: 10px; }
 .lfg-fields .inline { margin-top: 0; align-items: end; }
 .lfg-fields .inline label { display: grid; gap: 4px; }
+
+.dice-next { margin: 4px 0 10px; }
