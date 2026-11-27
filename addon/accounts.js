@@ -74,7 +74,7 @@ export class Accounts {
   setOpenSignup(on) { this.data.settings = { ...(this.data.settings || {}), openSignup: !!on }; this.save(); }
   user(name) { return this.data.users[key(name)] || null; }
   publicUser(u) {
-    return u && { name: u.name, admin: !!u.admin, avatar: u.avatar || null, profile: { bio: '', contact: '', timezone: '', systems: [], ...(u.profile || {}) }, notePrefs: Object.fromEntries(NOTE_KINDS.map((k) => [k, u.notePrefs?.[k] !== false])), games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null };
+    return u && { name: u.name, admin: !!u.admin, avatar: u.avatar || null, profile: { bio: '', contact: '', timezone: '', systems: [], ...(u.profile || {}) }, notePrefs: Object.fromEntries(NOTE_KINDS.map((k) => [k, u.notePrefs?.[k] !== false])), games: { ...u.games }, created: u.created || null, playMs: u.playMs || 0, gameMs: { ...(u.gameMs || {}) }, lastPlayed: u.lastPlayed || null, theme: u.theme || 'none' };
   }
   /** A profile photo: an /uploads/ picture, or null to go back to the letter. Returns the photo it replaced. */
   setAvatar(name, url) {
@@ -179,6 +179,8 @@ export class Accounts {
   setDiceSets(name, list) { const u = this.user(name); if (!u) return; u.diceSets = Array.isArray(list) ? list.slice(0, 12) : []; this.save(); }
   /** Your dice in any game where you haven't picked some there (from the dice designer on your account). */
   setDiceDefault(name, style) { const u = this.user(name); if (!u) return; if (style) u.diceDefault = style; else delete u.diceDefault; this.save(); }
+  /** The look of Your games: artwork either side of the page (public/js/themes.js). */
+  setTheme(name, theme) { const u = this.user(name); if (!u) return; if (theme && theme !== 'none') u.theme = theme; else delete u.theme; this.save(); }
   /** Your tokens from the token designer (cleaned by the core's tokenstyle.js before they get here). */
   setTokens(name, list) { const u = this.user(name); if (!u) return; u.tokens = Array.isArray(list) ? list.slice(0, 40) : []; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */

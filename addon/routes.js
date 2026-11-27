@@ -786,6 +786,12 @@ export function mountRoutes(core, plus) {
     accounts.setDiceSets(req.user.name, sets);
     res.json({ sets });
   });
+  app.post('/api/me/theme', ...body, signedIn, (req, res) => {
+    const theme = String(req.body?.theme || 'none');
+    if (!['none', 'fantasy', 'twenties', 'scifi', 'altar', 'cyberpunk'].includes(theme)) return res.status(400).json({ error: 'Pick one of the themes' });
+    accounts.setTheme(req.user.name, theme);
+    res.json({ theme });
+  });
   app.post('/api/me/tokens', ...body, signedIn, (req, res) => {
     const tokens = TS.cleanTokenLib(req.body?.tokens);
     accounts.setTokens(req.user.name, tokens);

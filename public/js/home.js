@@ -2,6 +2,9 @@
 // Only used when the server runs with logins switched on (ACCOUNTS=1).
 import { RULESET_INFO } from '/rules/references.js';
 import { initPages } from './home-pages.js';
+import { THEMES, applyTheme, savedTheme } from './themes.js';
+
+applyTheme(savedTheme()); // this browser's last theme straight away; the login's comes after
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,6 +58,7 @@ async function start() {
   if (st.setup) return showGate('setup');
   if (st.user) {
     me = st.user;
+    if ((me.theme || 'none') !== savedTheme()) applyTheme(me.theme || 'none');
     if (inviteCode) {
       try {
         const r = await api('/api/auth/redeem', { invite: inviteCode });
@@ -576,12 +580,27 @@ document.addEventListener('click', (e) => {
 
 // ---------- the account page ----------
 const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join', follower: 'Someone new following me', following: 'New things from people I follow' };
+// the Account page's theme picker
+function renderThemes() {
+  const box = $('#acct-themes');
+  const now = savedTheme();
+  box.innerHTML = Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme="${k}" class="${k === now ? 'on' : ''}"><b>${t.icon} ${esc(t.name)}</b><span>${esc(t.about)}</span></button>`).join('');
+  box.onclick = async (e) => {
+    const b = e.target.closest('button[data-theme]');
+    if (!b) return;
+    applyTheme(b.dataset.theme);
+    renderThemes();
+    try { await api('/api/me/theme', { theme: b.dataset.theme }); me.theme = b.dataset.theme; } catch (er) { toast(er.message, true); }
+  };
+}
+
 async function loadAccount() {
   let d;
   try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
   me = { ...me, ...d.user };
   paintAvatars();
   $('#acct-name').textContent = me.name;
+  renderThemes();
   const f = $('#acct-profile'), p = me.profile || {};
   f.bio.value = p.bio || '';
   f.contact.value = p.contact || '';

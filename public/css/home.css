@@ -318,3 +318,48 @@ a.person-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .designer-box form.dd-save, .designer-box form.td-save { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; }
 .designer-box form.dd-save input, .designer-box form.td-save input { flex: 1; min-width: 140px; width: auto; }
 .designer-box form.dd-save button, .designer-box form.td-save button { width: auto; flex: none; }
+
+/* ---------- themes (themes.js): artwork in the space either side of the page ---------- */
+body.home[data-theme]:not([data-theme="none"]) { background: var(--theme-bg, var(--bg)); }
+.theme-flank { position: fixed; top: 0; bottom: 0; width: calc((100vw - 1140px) / 2); z-index: 0; pointer-events: none; overflow: hidden; }
+.theme-flank svg { width: 100%; height: 100%; display: block; }
+.theme-flank.left { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
+.theme-flank.right { right: 0; transform: scaleX(-1); -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
+@media (max-width: 1340px) { .theme-flank { display: none; } }
+body.home .dash, body.home #gate { position: relative; z-index: 1; }
+.theme-flank .tw { animation: th-twinkle 3.5s ease-in-out infinite; }
+.theme-flank .flame { animation: th-flame 0.9s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+.theme-flank .flicker { animation: th-flicker 2.3s ease-in-out infinite; }
+.theme-flank .sway { animation: th-sway 6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
+.theme-flank .sway-slow { animation: th-sway-slow 9s ease-in-out infinite; }
+.theme-flank .blink { animation: th-blink 2.6s steps(1) infinite; }
+.theme-flank .pulse { animation: th-pulse 4s ease-in-out infinite; }
+.theme-flank .sigil { animation: th-pulse 5s ease-in-out infinite; }
+.theme-flank .neon { animation: th-neon 7s linear infinite; }
+.theme-flank .rain { animation: th-rain 1.1s linear infinite; }
+.theme-flank .rain2 { animation-delay: -0.55s; opacity: 0.7; }
+.theme-flank .shine { animation: th-shine 9s ease-in-out infinite; }
+.theme-flank .drift { animation: th-drift 40s linear infinite; }
+.theme-flank .drift-slow { animation: th-float 14s ease-in-out infinite; }
+.theme-flank .cruise { animation: th-cruise 26s linear infinite; }
+@keyframes th-twinkle { 50% { opacity: 0.15; } }
+@keyframes th-flame { from { transform: scale(1, 1) skewX(-2deg); } to { transform: scale(0.92, 1.08) skewX(3deg); } }
+@keyframes th-flicker { 0%, 100% { opacity: 0.9; } 30% { opacity: 0.7; } 55% { opacity: 1; } 75% { opacity: 0.75; } }
+@keyframes th-sway { 50% { transform: skewX(3deg); } }
+@keyframes th-sway-slow { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2.5deg); } }
+@keyframes th-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes th-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes th-neon { 0%, 46%, 49%, 100% { opacity: 1; } 47%, 48.5% { opacity: 0.25; } }
+@keyframes th-rain { from { transform: translate(0, -40px); } to { transform: translate(-10px, 40px); } }
+@keyframes th-shine { 0% { transform: translateX(0); } 60%, 100% { transform: translateX(800px); } }
+@keyframes th-drift { from { transform: translateX(0); } to { transform: translateX(-420px); } }
+@keyframes th-float { 50% { transform: translateY(-14px); } }
+@keyframes th-cruise { 0% { transform: translate(120px, 40px); } 100% { transform: translate(-460px, -160px); } }
+@media (prefers-reduced-motion: reduce) { .theme-flank * { animation: none !important; } }
+
+/* the picker on the Account page */
+.theme-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.theme-pick button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; }
+.theme-pick button b { font-size: 14px; }
+.theme-pick button span { font-size: 11px; color: var(--muted); }
+.theme-pick button.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
