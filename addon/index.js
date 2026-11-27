@@ -124,7 +124,7 @@ export function lanternPlus(opts = {}) {
       if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log, tunnel: coreTunnel() });
 
       // our pages and browser files
-      app.use('/plus', express.static(PUBLIC));
+      app.use('/plus', express.static(PUBLIC, { setHeaders: (res) => res.set('Cache-Control', 'no-cache') })); // re-checked, so updates never mix old and new scripts
       for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
       mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
     },
