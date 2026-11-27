@@ -9,13 +9,14 @@ import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './co
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
 import { LADDER } from './diceunlocks.js';
 import { ACHIEVEMENTS } from './achievements.js';
+import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard, mentionsIn } from './forum.js';
 
 export function mountRoutes(core, plus) {
   const {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
+  const { accounts, modules, vault, lfg, forum, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -443,6 +444,15 @@ export function mountRoutes(core, plus) {
     }
     // dice you've earned
     for (const d of fresh.diceLog || []) items.push({ kind: 'dice', at: d.at, title: DICE_LABEL[d.finish] || d.finish, finish: d.finish });
+    // the forum: replies in threads you've posted in (one line per thread) and posts that @mention you
+    const perThread = new Map();
+    for (const a of forum.activityFor(fresh.name, (b) => canSee(fresh, b))) {
+      if (a.kind === 'mention') { items.push({ ...a, boardName: boardName(a.board, fresh) }); continue; }
+      const had = perThread.get(a.thread);
+      if (!had || a.at > had.at) perThread.set(a.thread, { ...a, count: (had?.count || 0) + 1, boardName: boardName(a.board, fresh) });
+      else had.count++;
+    }
+    items.push(...perThread.values());
     // achievements earned
     achievementsOf(accounts.user(fresh.name) || fresh);
     for (const a of (accounts.user(fresh.name) || fresh).achLog || []) {
@@ -469,6 +479,81 @@ export function mountRoutes(core, plus) {
     const all = [...games, ...recent].filter(want).map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
     return { items: all, unread: all.filter((i) => i.unread).length };
   }
+  // ---------- the forum: server boards (and one per game system) for everyone, a board per game for its players ----------
+  const systemBoards = () => Object.entries(RULESETS).filter(([id]) => id !== 'generic').map(([id, r]) => ({ id: `sys:${id}`, name: r.name, about: `Talk about ${r.name}`, system: id }));
+  const roomOf = (board) => (isGameBoard(board) ? board.slice(5) : null);
+  const canSee = (u, board) => {
+    const room = roomOf(board);
+    if (room) return !!u.admin || !!u.games?.[room];
+    return SERVER_BOARDS.some((b) => b.id === board) || systemBoards().some((b) => b.id === board);
+  };
+  const canMod = (u, board) => !!u.admin || (roomOf(board) && u.games?.[roomOf(board)] === 'gm');
+  const boardName = (board, u) => {
+    const room = roomOf(board);
+    if (room) return gameSummary(room, u).title || room;
+    return [...SERVER_BOARDS, ...systemBoards()].find((b) => b.id === board)?.name || board;
+  };
+  const who = () => { const av = accounts.avatars(); return (name) => ({ name, avatar: av[name] || null, title: (() => { const t = accounts.user(name)?.title; const a = t && ACHIEVEMENTS.find((x) => x.id === t); return a ? `${a.icon} ${a.name}` : ''; })() }); };
+  const boardOk = (req, res) => {
+    const board = String(req.params.board || '');
+    if (!canSee(req.user, board)) { res.status(404).json({ error: "That board isn't here, or isn't yours to see" }); return null; }
+    return board;
+  };
+  const threadOk = (req, res) => {
+    const t = forum.thread(String(req.params.id || ''));
+    if (!t || !canSee(req.user, t.board)) { res.status(404).json({ error: 'That thread has gone' }); return null; }
+    return t;
+  };
+  app.get('/api/forum', signedIn, (req, res) => {
+    const games = Object.keys(req.user.games || {}).map((room) => ({ id: gameBoard(room), name: gameSummary(room, req.user).title || room, about: 'Your game’s own board: only its players see it', game: room }));
+    const add = (b) => ({ ...b, ...forum.boardInfo(b.id) });
+    res.set('Cache-Control', 'no-cache').json({ server: SERVER_BOARDS.map(add), systems: systemBoards().map(add), games: games.map(add), reactions: REACTIONS });
+  });
+  app.get('/api/forum/b/:board', signedIn, (req, res) => {
+    const board = boardOk(req, res); if (!board) return;
+    const w = who();
+    res.set('Cache-Control', 'no-cache').json({ board, name: boardName(board, req.user), mod: canMod(req.user, board), threads: forum.list(board).map((t) => ({ ...t, author: w(t.by) })) });
+  });
+  app.post('/api/forum/b/:board', ...body, signedIn, (req, res) => {
+    const board = boardOk(req, res); if (!board) return;
+    try { const t = forum.create(board, req.user.name, req.body?.title, req.body?.text); res.json({ thread: t.id }); } catch (e) { fail400(res, e); }
+  });
+  app.get('/api/forum/t/:id', signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    const w = who();
+    res.set('Cache-Control', 'no-cache').json({
+      ...forum.summary(t), boardName: boardName(t.board, req.user), mod: canMod(req.user, t.board), reactions: REACTIONS,
+      posts: t.posts.map((p) => ({ ...p, author: w(p.by), mine: p.by === req.user.name })),
+    });
+  });
+  app.post('/api/forum/t/:id/reply', ...body, signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    try { res.json({ post: forum.reply(t.id, req.user.name, req.body?.text).id }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/forum/t/:id/:post/edit', ...body, signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    const p = forum.post(t.id, req.params.post);
+    if (!p) return res.status(404).json({ error: 'That post has gone' });
+    if (p.by !== req.user.name) return res.status(403).json({ error: 'You can only change your own posts' });
+    try { forum.edit(t.id, p.id, req.body?.text); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/forum/t/:id/:post/delete', jsonOnly, signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    const p = forum.post(t.id, req.params.post);
+    if (!p) return res.status(404).json({ error: 'That post has gone' });
+    if (p.by !== req.user.name && !canMod(req.user, t.board)) return res.status(403).json({ error: 'You can only delete your own posts' });
+    try { res.json({ removed: forum.remove(t.id, p.id) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/forum/t/:id/:post/react', ...body, signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    try { res.json({ reactions: forum.react(t.id, req.params.post, req.user.name, String(req.body?.emoji || '')) }); } catch (e) { fail400(res, e); }
+  });
+  app.post('/api/forum/t/:id/settings', ...body, signedIn, (req, res) => {
+    const t = threadOk(req, res); if (!t) return;
+    if (!canMod(req.user, t.board)) return res.status(403).json({ error: 'Only admins (or the game’s GM) can do that' });
+    try { forum.set(t.id, { pinned: req.body?.pinned, locked: req.body?.locked }); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+
   // ---------- people's profiles: who they are, what they've played, earned and made ----------
   app.get('/api/people/:name', signedIn, (req, res) => {
     const u = accounts.user(String(req.params.name || ''));

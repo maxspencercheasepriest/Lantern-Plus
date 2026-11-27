@@ -61,6 +61,16 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Forum
+
+**Forum** in the top menu, for talking between sessions:
+
+- **Your games:** each game has its own board that only its players (and admins) can see, for in-character letters, theories and "who's bringing snacks". Get there from **Board** on a game's card, or **Discussion board** on the campaign page at the table.
+- **Everyone:** General, Looking for players, Show your module, Help and ideas.
+- **Game systems:** a board for each one Lantern knows.
+
+Threads have replies, reactions (👍 ❤️ 😂 🎲 😱 🐙), Markdown (**bold**, *italic*, lists) and **@Name** mentions. A mention, or a reply in a thread you've posted in, shows up in Notifications. You can edit or delete your own posts; admins (and a game's GM on its board) can delete anything and pin or lock threads.
+
 ### Profiles and achievements
 
 Everyone has a profile: click a name or photo anywhere (Players & invites, People, join requests, reviews, a module's author, or the names at the top of the table) or **Your profile** in the menu under your photo. It shows their photo, about-me, the games they like, time at the table, sessions played and run, dice stats (rolls, natural 20s and 1s, average d20), their achievements, their dice collection and the modules they've published.

@@ -26,7 +26,7 @@ export function cleanAccountName(n) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u.test(s)) return null;
   return s;
 }
-export const NOTE_KINDS = ['game', 'update', 'dice', 'achievement', 'review', 'request', 'answer'];
+export const NOTE_KINDS = ['game', 'update', 'dice', 'achievement', 'review', 'request', 'answer', 'reply', 'mention'];
 const AVATAR = /^\/uploads\/[a-f0-9]{16,40}\.(png|jpe?g|webp)$/;
 export const okRoom = (r) => typeof r === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r);
 

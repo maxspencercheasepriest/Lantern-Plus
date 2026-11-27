@@ -389,3 +389,32 @@ test('ACCOUNTS=1: rolls count towards dice stats and achievements, and profiles 
   assert.equal((await gm.req('/api/people/Flick')).data.title.id, 'first-roll');
   assert.ok((await gm.req('/api/me/notifications')).data.items.some((i) => i.kind === 'achievement'));
 });
+
+test('ACCOUNTS=1: the forum — server boards for everyone, game boards for players, mentions in notifications', async () => {
+  const gm = browser('198.51.100.71'), out = browser('198.51.100.72');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  await gm.req('/api/admin/settings', { openSignup: true });
+  assert.equal((await out.req('/api/auth/register', { name: 'Outsider', password: 'outsider-pw', remember: false })).status, 200);
+  const boards = (await gm.req('/api/forum')).data;
+  assert.ok(boards.server.some((b) => b.id === 'general'));
+  assert.ok(boards.systems.some((b) => b.id === 'sys:coc7'));
+  assert.ok(boards.games.some((b) => b.id === 'game:thaw'), 'Flick sees his game’s board');
+  assert.ok(!(await out.req('/api/forum')).data.games.length, 'the outsider has no game boards');
+  // the game's board is for its players only
+  assert.equal((await out.req('/api/forum/b/game%3Athaw')).status, 404);
+  assert.equal((await out.req('/api/forum/b/game%3Athaw', { title: 'Hi', text: 'Let me in' })).status, 404);
+  const t = (await gm.req('/api/forum/b/game%3Athaw', { title: 'Next session', text: 'Bring snacks' })).data.thread;
+  assert.ok(t);
+  assert.equal((await out.req(`/api/forum/t/${t}`)).status, 404);
+  // a server board: anyone can post, and @mentions reach people
+  const g = (await out.req('/api/forum/b/general', { title: 'Hello', text: 'New here, hi @Flick' })).data.thread;
+  const n = (await gm.req('/api/me/notifications')).data;
+  assert.ok(n.items.some((i) => i.kind === 'mention' && i.thread === g && i.by === 'Outsider'));
+  // only your own posts, unless you're an admin
+  const th = (await gm.req(`/api/forum/t/${g}`)).data;
+  assert.equal((await gm.req(`/api/forum/t/${g}/${th.posts[0].id}/edit`, { text: 'nope' })).status, 403);
+  assert.equal(th.mod, true, 'admins moderate');
+  assert.equal((await out.req(`/api/forum/t/${g}/settings`, { pinned: true })).status, 403);
+  assert.equal((await gm.req(`/api/forum/t/${g}/${th.posts[0].id}/delete`, {})).data.removed, 'thread');
+  await gm.req('/api/admin/settings', { openSignup: false });
+});

@@ -241,3 +241,40 @@ a.person-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .dice-chip { display: flex; gap: 6px; align-items: center; font-size: 13px; padding: 4px 10px 4px 4px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line-2); }
 .dice-chip i { width: 20px; height: 20px; border-radius: 6px; transform: rotate(45deg); background: linear-gradient(135deg, var(--a), var(--b)); border: 1px solid #0006; }
 .dice-chip.locked { opacity: .35; }
+
+/* the forum */
+.forum-page { max-width: 900px; }
+.crumbs { font-size: 13px; color: var(--muted); margin: 4px 0 6px; }
+.crumbs a { color: var(--muted); }
+.fboards h2 { font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px; }
+.frow { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 6px; color: inherit; text-decoration: none; }
+.frow:hover { border-color: var(--line-2); background: var(--panel-2); }
+.frow .grow { min-width: 0; }
+.frow b { display: block; font-size: 15px; }
+.frow .muted { font-size: 12px; }
+.frow .count { text-align: right; font-size: 12px; color: var(--muted); flex: none; min-width: 90px; }
+.frow .tags { margin-right: 4px; }
+.fnew { display: grid; gap: 8px; margin: 10px 0 16px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.fnew[hidden] { display: none; }
+.fnew textarea, .freply textarea { min-height: 110px; }
+.fpost { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 8px; }
+.fpost.first { border-color: var(--line-2); }
+.fpost .who { width: 120px; flex: none; text-align: center; font-size: 13px; }
+.fpost .who .avatar { width: 56px; height: 56px; font-size: 24px; margin: 0 auto 6px; }
+.fpost .who small { display: block; color: var(--amber-2, #f3c26b); font-size: 11px; margin-top: 2px; }
+.fpost .body { flex: 1; min-width: 0; }
+.fpost .meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+.fpost .md { overflow-wrap: anywhere; }
+.fpost .md p:first-child { margin-top: 0; }
+.factions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.react { border: 1px solid var(--line-2); background: var(--panel-2); color: inherit; border-radius: 99px; padding: 2px 9px; font-size: 13px; cursor: pointer; }
+.react.mine { border-color: var(--amber, #e8a33d); background: #2a2210; }
+.react-pick { position: relative; }
+.react-pick .opts { position: absolute; bottom: 120%; left: 0; display: flex; gap: 2px; padding: 4px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 10px 30px #0008; z-index: 5; }
+.react-pick .opts[hidden] { display: none; }
+.react-pick .opts button { border: 0; background: none; font-size: 18px; cursor: pointer; padding: 2px 4px; border-radius: 8px; }
+.react-pick .opts button:hover { background: var(--panel-2); }
+.linkbtn { border: 0; background: none; color: var(--muted); font: 12px var(--sans); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; padding: 0 2px; }
+.linkbtn:hover { color: var(--text); }
+.freply { display: grid; gap: 8px; margin-top: 12px; }
+@media (max-width: 640px) { .fpost { flex-direction: column; } .fpost .who { width: auto; display: flex; gap: 8px; align-items: center; text-align: left; } .fpost .who .avatar { width: 32px; height: 32px; font-size: 14px; margin: 0; } }

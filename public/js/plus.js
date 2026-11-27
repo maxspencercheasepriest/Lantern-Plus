@@ -125,3 +125,11 @@ document.getElementById('presence')?.addEventListener('click', (e) => {
   const name = chip.textContent.replace(/^●\s*/, '').trim();
   if (name) window.open(`/home.html#u/${encodeURIComponent(name)}`, '_blank', 'noopener');
 });
+
+// ---------- the game's own board, from the campaign page ----------
+addExt('campaign', {
+  label: 'Discussion board',
+  title: 'This game’s board on the forum: only its players see it',
+  show: () => !!store.account,
+  run: () => window.open(`/home.html#forum/b/${encodeURIComponent(`game:${store.room}`)}`, '_blank', 'noopener'),
+});

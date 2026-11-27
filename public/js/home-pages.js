@@ -25,6 +25,15 @@ export function initPages(k) {
       scrollTo(0, 0);
       return loadPerson(decodeURIComponent(page.slice(2)));
     }
+    // the forum: #forum, #forum/b/<board>, #forum/t/<thread>
+    if (page === 'forum' || page.startsWith('forum/')) {
+      current = 'forum';
+      for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === 'forum');
+      for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== 'forum';
+      const [, kind, id] = page.split('/');
+      scrollTo(0, 0);
+      return kind === 'b' ? loadBoard(decodeURIComponent(id)) : kind === 't' ? loadThread(id) : loadForum();
+    }
     if (!PAGES.includes(page)) page = 'games';
     current = page;
     for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === page);
@@ -228,6 +237,120 @@ export function initPages(k) {
       : '<p class="empty muted">No games are looking for players just now. GMs: list yours from its card’s <b>Players &amp; invites</b>.</p>';
   }
   wireListings($('#lfg'), { api, reload: () => { loadLfg(); k.loadGames(); }, toast, signedIn: true });
+
+  // ---------- the forum ----------
+  const face = (a) => `<a class="person-link" href="#u/${encodeURIComponent(a.name)}"><span class="avatar${a.avatar ? ' photo' : ''}" style="${a.avatar ? `background-image:url('${esc(a.avatar)}')` : ''}">${a.avatar ? '' : esc(a.name[0].toUpperCase())}</span></a>`;
+  const nameLink = (n) => `<a class="person-link" href="#u/${encodeURIComponent(n)}">${esc(n)}</a>`;
+  // @mentions stand out (bold) in a post
+  const withMentions = (t) => String(t).replace(/(^|[^\w@*])@([\p{L}\p{N}_.-]{2,32})/gu, '$1**@$2**');
+  let reactionSet = [];
+  async function loadForum() {
+    const box = $('#forum');
+    let d;
+    try { d = await api('/api/forum'); } catch (e) { box.innerHTML = `<p class="empty muted">${esc(e.message)}</p>`; return; }
+    reactionSet = d.reactions;
+    const row = (b) => `<a class="frow" href="#forum/b/${encodeURIComponent(b.id)}"><div class="grow"><b>${esc(b.name)}</b><span class="muted">${esc(b.about)}</span>
+      ${b.last ? `<div class="muted">Latest: <i>${esc(b.last.title)}</i> — ${esc(b.last.by)}, ${esc(ago(b.last.at))}</div>` : ''}</div>
+      <div class="count">${b.threads} thread${b.threads === 1 ? '' : 's'}<br>${b.posts} post${b.posts === 1 ? '' : 's'}</div></a>`;
+    box.innerHTML = `<div class="dash-title"><h1>Forum</h1></div>
+      <p class="muted small page-intro">Talk between sessions. Each of your games has its own board that only its players see, and there are boards for the whole server and each game system. Type <b>@Name</b> to let someone know.</p>
+      <div class="fboards">
+        ${d.games.length ? `<h2>Your games</h2>${d.games.map(row).join('')}` : ''}
+        <h2>Everyone</h2>${d.server.map(row).join('')}
+        <h2>Game systems</h2>${d.systems.map(row).join('')}
+      </div>`;
+  }
+  async function loadBoard(board) {
+    const box = $('#forum');
+    let d;
+    try { d = await api(`/api/forum/b/${encodeURIComponent(board)}`); } catch (e) { box.innerHTML = `<p class="empty muted">${esc(e.message)}</p>`; return; }
+    box.innerHTML = `<p class="crumbs"><a href="#forum">Forum</a> ›</p>
+      <div class="dash-title"><h1>${esc(d.name)}</h1><span class="grow"></span><button class="btn primary" id="fnew-btn">New thread</button></div>
+      <form class="fnew" id="fnew" hidden>
+        <input name="title" maxlength="120" placeholder="Title" required>
+        <textarea name="text" maxlength="8000" placeholder="What's on your mind? (Markdown works: **bold**, *italic*, lists. @Name tells someone.)" required></textarea>
+        <div class="row"><button class="btn primary" type="submit">Post</button><button class="btn ghost" type="button" id="fnew-cancel">Cancel</button></div>
+      </form>
+      <div id="fthreads">${d.threads.length ? d.threads.map((t) => `<a class="frow" href="#forum/t/${t.id}">
+        ${face(t.author)}<div class="grow"><b><span class="tags">${t.pinned ? '📌' : ''}${t.locked ? '🔒' : ''}</span>${esc(t.title)}</b>
+        <span class="muted">by ${esc(t.by)} · ${esc(ago(t.at))}</span></div>
+        <div class="count">${t.replies} repl${t.replies === 1 ? 'y' : 'ies'}<br>${esc(ago(t.last.at))}</div></a>`).join('') : '<p class="empty muted">No threads yet. Start one.</p>'}</div>`;
+    $('#fnew-btn').onclick = () => { $('#fnew').hidden = false; $('#fnew').title.focus(); };
+    $('#fnew-cancel').onclick = () => { $('#fnew').hidden = true; };
+    $('#fnew').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      try { const r = await api(`/api/forum/b/${encodeURIComponent(board)}`, { title: f.title.value, text: f.text.value }); location.hash = `forum/t/${r.thread}`; } catch (er) { toast(er.message, true); }
+    };
+  }
+  async function loadThread(id, keepScroll = false) {
+    const box = $('#forum');
+    let t;
+    try { t = await api(`/api/forum/t/${id}`); } catch (e) { box.innerHTML = `<p class="empty muted">${esc(e.message)}</p>`; return; }
+    const y = scrollY;
+    const me = k.me();
+    const post = (p, i) => {
+      const reacts = Object.entries(p.reactions || {}).map(([em, names]) => `<button class="react${names.includes(me.name) ? ' mine' : ''}" data-react="${esc(em)}" title="${esc(names.join(', '))}">${em} ${names.length}</button>`).join('');
+      return `<article class="fpost${i ? '' : ' first'}" data-post="${esc(p.id)}">
+        <div class="who">${face(p.author)}${nameLink(p.by)}${p.author.title ? `<small>${esc(p.author.title)}</small>` : ''}</div>
+        <div class="body">
+          <div class="meta"><span>${esc(new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>${p.edited ? '<span>(edited)</span>' : ''}</div>
+          <div class="md">${renderMarkdown(withMentions(p.text))}</div>
+          <div class="factions">${reacts}
+            <span class="react-pick"><button class="react" data-pick title="React">＋</button><span class="opts" hidden>${t.reactions.map((em) => `<button data-react="${esc(em)}">${em}</button>`).join('')}</span></span>
+            ${t.locked ? '' : '<button class="linkbtn" data-quote>Reply</button>'}
+            ${p.mine ? '<button class="linkbtn" data-edit>Edit</button>' : ''}
+            ${p.mine || t.mod ? `<button class="linkbtn" data-delete>${i ? 'Delete' : 'Delete thread'}</button>` : ''}
+          </div>
+        </div>
+      </article>`;
+    };
+    box.innerHTML = `<p class="crumbs"><a href="#forum">Forum</a> › <a href="#forum/b/${encodeURIComponent(t.board)}">${esc(t.boardName)}</a> ›</p>
+      <div class="dash-title"><h1>${t.pinned ? '📌 ' : ''}${t.locked ? '🔒 ' : ''}${esc(t.title)}</h1><span class="grow"></span>
+        ${t.mod ? `<button class="btn ghost small-btn" data-set="pinned" data-on="${t.pinned ? 0 : 1}">${t.pinned ? 'Unpin' : 'Pin'}</button>
+        <button class="btn ghost small-btn" data-set="locked" data-on="${t.locked ? 0 : 1}">${t.locked ? 'Unlock' : 'Lock'}</button>` : ''}</div>
+      <div id="fposts">${t.posts.map(post).join('')}</div>
+      ${t.locked ? '<p class="muted small">This thread is locked.</p>' : `<form class="freply" id="freply">
+        <textarea name="text" maxlength="8000" placeholder="Write a reply… (@Name tells someone)" required></textarea>
+        <div class="row"><button class="btn primary" type="submit">Reply</button></div></form>`}`;
+    if (keepScroll) scrollTo(0, y);
+    const f = $('#freply');
+    if (f) f.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api(`/api/forum/t/${id}/reply`, { text: f.text.value }); await loadThread(id, true); scrollTo(0, document.body.scrollHeight); } catch (er) { toast(er.message, true); }
+    };
+    box.onclick = async (e) => {
+      const art = e.target.closest('[data-post]'), pid = art?.dataset.post;
+      const b = e.target.closest('button');
+      if (!b) return;
+      try {
+        if (b.dataset.set) { await api(`/api/forum/t/${id}/settings`, { [b.dataset.set]: b.dataset.on === '1' }); return loadThread(id, true); }
+        if (b.hasAttribute('data-pick')) { const o = b.nextElementSibling; o.hidden = !o.hidden; return; }
+        if (b.dataset.react) { await api(`/api/forum/t/${id}/${pid}/react`, { emoji: b.dataset.react }); return loadThread(id, true); }
+        if (b.hasAttribute('data-quote')) {
+          const p = t.posts.find((x) => x.id === pid);
+          const ta = $('#freply').text;
+          ta.value = `${ta.value ? `${ta.value}\n\n` : ''}@${p.by} `;
+          ta.focus();
+          return;
+        }
+        if (b.hasAttribute('data-edit')) {
+          const p = t.posts.find((x) => x.id === pid);
+          const md = art.querySelector('.md');
+          md.innerHTML = `<form class="freply"><textarea name="text" maxlength="8000">${esc(p.text)}</textarea><div class="row"><button class="btn primary" type="submit">Save</button><button class="btn ghost" type="button" data-cancel-edit>Cancel</button></div></form>`;
+          md.querySelector('form').onsubmit = async (ev) => { ev.preventDefault(); try { await api(`/api/forum/t/${id}/${pid}/edit`, { text: ev.target.text.value }); loadThread(id, true); } catch (er) { toast(er.message, true); } };
+          return;
+        }
+        if (b.hasAttribute('data-cancel-edit')) return loadThread(id, true);
+        if (b.hasAttribute('data-delete')) {
+          const first = art.classList.contains('first');
+          if (!confirm(first ? 'Delete this whole thread, with every reply?' : 'Delete this post?')) return;
+          const r = await api(`/api/forum/t/${id}/${pid}/delete`, {});
+          if (r.removed === 'thread') location.hash = `forum/b/${encodeURIComponent(t.board)}`; else loadThread(id, true);
+        }
+      } catch (er) { toast(er.message, true); }
+    };
+  }
 
   // ---------- someone's profile ----------
   async function loadPerson(name) {

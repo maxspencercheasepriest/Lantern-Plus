@@ -229,6 +229,7 @@ function gameCard(g) {
           ${g.other
             ? `<button class="btn primary" data-takeover="${esc(g.room)}">Run as GM</button><span class="muted small">${g.gms?.length ? `GM: ${esc(g.gms.join(', '))}` : 'No GM yet'}</span>`
             : `<a class="launch" href="${playUrl(g.room)}">Launch game</a>
+          <a class="btn ghost small-btn" href="#forum/b/${encodeURIComponent(`game:${g.room}`)}" title="This game's own board: only its players see it">Board</a>
           ${g.role === 'gm' || me.admin ? `<button class="btn ghost small-btn" data-manage="${esc(g.room)}" title="Players and invite links">Players &amp; invites</button>` : ''}`}
         </div>
       </div>
@@ -504,7 +505,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- the account page ----------
-const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
+const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
 async function loadAccount() {
   let d;
   try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
@@ -558,7 +559,7 @@ $('#acct-delete').onsubmit = async (e) => {
 };
 
 // ---------- notifications ----------
-const ICON = { game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️' };
+const ICON = { game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣' };
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayWord = (iso) => {
   const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
@@ -579,6 +580,8 @@ function noteHtml(i, n) {
     dice: () => `<p>New dice unlocked: <b>${esc(i.title)}</b></p><p class="when">Pick it at the table: Dice ▸ Your dice</p>`,
     achievement: () => `<p>Achievement: <b>${i.icon} ${esc(i.title)}</b></p><p class="when">${esc(i.text)}</p>`,
     review: () => `<p><b>${personLink(i.by)}</b> reviewed <b>${esc(i.title)}</b> <span class="stars-text">${stars(i.stars)}</span></p>${i.text ? `<p class="when">“${esc(i.text)}”</p>` : ''}`,
+    reply: () => `<p><b>${personLink(i.by)}</b>${i.count > 1 ? ` and others (${i.count} replies)` : ''} replied in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
+    mention: () => `<p><b>${personLink(i.by)}</b> mentioned you in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
     request: () => `<p><b>${personLink(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
     answer: () => `<p>${i.status === 'accepted' ? `You're in <b>${esc(i.title)}</b>` : `Your request to join <b>${esc(i.title)}</b> wasn't accepted this time`}</p>`,
   }[i.kind]();
@@ -587,6 +590,8 @@ function noteHtml(i, n) {
     update: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
     review: `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`,
     request: `<button class="btn ghost small-btn" data-manage-game="${esc(i.room)}">Answer</button>`,
+    reply: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
+    mention: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     answer: i.status === 'accepted' ? `<a class="btn small-btn" href="${playUrl(i.room)}">Launch</a>` : '',
   }[i.kind] || '';
   return `<div class="note-item${i.unread ? ' unread' : ''}" data-n="${n}"><span class="ico">${ICON[i.kind]}</span>
@@ -605,7 +610,7 @@ $('#notes-list').addEventListener('click', (e) => {
   const m = e.target.closest('[data-open-module]'), g = e.target.closest('[data-manage-game]');
   if (m) { $('#dlg-notes').close(); location.hash = 'library'; pages.openModule(m.dataset.openModule); }
   if (g) { $('#dlg-notes').close(); openGame(g.dataset.manageGame); }
-  if (e.target.closest('.person-link')) $('#dlg-notes').close();
+  if (e.target.closest('.person-link, [data-close-notes]')) $('#dlg-notes').close();
 });
 setInterval(() => { if (me && !document.hidden) loadNotes(); }, 120e3);
 
