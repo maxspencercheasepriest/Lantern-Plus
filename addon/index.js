@@ -166,6 +166,12 @@ export function lanternPlus(opts = {}) {
       return out;
     },
 
+    /** Saved sets from the core's dice designer, kept with your login so they follow you (the core cleans them). */
+    diceSets: {
+      get: (name) => accounts?.user(name)?.diceSets || [],
+      set: (name, list) => accounts?.setDiceSets(name, list),
+    },
+
     /** The character vault's socket events, and the end-of-session wrap-up. */
     socket({ socket, guard, ok, me, room, core }) {
       // ----- end of session: kudos, MVP, best moment and best death, tonight's dice -----

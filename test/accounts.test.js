@@ -302,6 +302,13 @@ test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay loc
     assert.match(locked.error, /Eldritch isn't unlocked yet: play 100 hours/);
     assert.equal((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'iron' } })).style.finish, 'iron');
     assert.equal((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'pearl' } })).style.finish, 'pearl', 'the everyday finishes are always there');
+    // the dice designer: every material in a set has to be unlocked, painted over or round the rims too
+    assert.match((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'iron', overlay: 'void' } })).error, /Void isn't unlocked yet/);
+    assert.match((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'iron', dice: { d20: { body: '#000000', finish: 'first' } } } })).error, /The First Dice isn't unlocked yet/);
+    // saved sets go with the login
+    assert.deepEqual((await emit(s, 'dice:sets', {})).sets, []);
+    const saved = await emit(s, 'dice:sets:save', { sets: [{ id: 'lucky123', name: 'Lucky', style: { body: '#8a8a86', finish: 'iron', dice: { d20: { body: '#ffffff' } } } }] });
+    assert.equal(saved.sets[0].style.dice.d20.body, '#ffffff');
   } finally { s.close(); }
   // the second time in, nothing new to announce
   const s2 = gm.socket();
@@ -309,6 +316,7 @@ test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay loc
     const again = new Promise((r) => s2.once('dice:unlocks', r));
     await emit(s2, 'join', { room: 'thaw' });
     assert.deepEqual((await again).fresh, []);
+    assert.equal((await emit(s2, 'dice:sets', {})).sets[0].name, 'Lucky', 'and come back next time');
   } finally { s2.close(); }
 });
 

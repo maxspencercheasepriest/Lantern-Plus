@@ -175,6 +175,8 @@ export class Accounts {
   markNotesRead(name) { const u = this.user(name); if (!u) return; u.notesRead = this.now(); this.save(); }
   /** The dice materials someone has been told about (so each unlock is announced once). */
   setDiceSeen(name, list) { const u = this.user(name); if (!u) return; u.diceSeen = list; this.save(); }
+  /** Your saved dice sets (the core's dice designer cleans them before they get here). */
+  setDiceSets(name, list) { const u = this.user(name); if (!u) return; u.diceSets = Array.isArray(list) ? list.slice(0, 12) : []; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */
   avatars() {
     return Object.fromEntries(Object.values(this.data.users).filter((u) => u.avatar).map((u) => [u.name, u.avatar]));
