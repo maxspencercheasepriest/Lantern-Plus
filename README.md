@@ -67,6 +67,16 @@ On **Your games**, click the round picture by your name (or **Change photo**) an
 
 **Events.** **Events** in the top menu is the server's calendar of one-offs: a one-shot, a games night, a convention slot. Anyone can post one with a date, a number of seats, the game system, how long it'll be and what to expect. Others **Take a seat**; once it's full they join a waiting list, and move up if someone drops out. People who like that game system (on their Account page) hear about new events in Notifications, and everyone signed up is reminded as it gets close. When you're ready, **Make it a game** creates the game with you as GM, everyone with a seat as a player, and the event's date as its first session.
 
+### Following, streaks, and dice for GMs and seasons
+
+**Follow** someone from their profile and you'll hear (in Notifications) when they publish or update a module, post an event or open a game to new players. They hear that you've followed them. Profiles show followers and following.
+
+**Play streaks.** Every week with at least half an hour at a table keeps your streak going (weeks run Monday to Sunday, so you have until Sunday night). Your profile card shows 🔥 the weeks in a row; 4, 12 and 52 weeks are achievements.
+
+**Game master dice.** Running sessions earns three materials of their own: **Lantern** (your first session as GM), **Ink and quill** (10) and **Keeper’s seal** (25). Time spent running a game also counts half as much again towards the hours on the dice ladder.
+
+**Seasonal dice.** **Frost** (winter, December to February), **Blossom** (spring), **Sunburst** (summer) and **Harvest** (autumn, a pumpkin with glowing numbers): play for an hour during the season and it's yours for good. Miss it and it comes round again next year. Earn all four for the *All seasons* achievement.
+
 ### End of session: kudos and awards
 
 At the end of a game the GM presses **End session…** on the campaign page. Everyone at the table gets a short wrap-up:

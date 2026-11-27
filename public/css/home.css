@@ -310,3 +310,6 @@ a.person-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .event .seat.taken { border-style: solid; border-color: var(--amber, #e8a33d); background-color: var(--amber, #e8a33d); color: #1a1205; font-weight: 600; }
 .event .acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 130px; }
 @media (max-width: 640px) { .event { grid-template-columns: 60px 1fr; } .event .acts { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; } }
+.pp-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pp-chips .pp-follows { background: transparent; border-color: transparent; padding-left: 2px; }
+.prof-streak { color: #f2a33a; }

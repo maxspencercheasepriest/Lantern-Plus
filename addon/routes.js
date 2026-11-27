@@ -11,6 +11,7 @@ import { LADDER } from './diceunlocks.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard } from './forum.js';
 import { pollScores } from './schedule.js';
+import { streakOf } from './seasons.js';
 
 export function mountRoutes(core, plus) {
   const {
@@ -181,7 +182,7 @@ export function mountRoutes(core, plus) {
         .sort((a, b) => b.played - a.played);
     }
     const d = progressOf(req.user);
-    res.json({ user: accounts.publicUser(req.user), games, others, dice: { unlocked: d.unlocked.length, of: LADDER.length, next: d.next } });
+    res.json({ user: accounts.publicUser(req.user), games, others, dice: { unlocked: d.unlocked.length, of: LADDER.length, next: d.next }, streak: streakOf(req.user.weekMs) });
   });
 
   app.get('/api/games/:room/thumb', signedIn, (req, res) => {
@@ -428,7 +429,7 @@ export function mountRoutes(core, plus) {
     });
 
   // ---------- notifications: games coming up, updates, dice unlocked, reviews, join requests and answers ----------
-  const DICE_LABEL = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes' };
+  const DICE_LABEL = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes', lantern: 'Lantern', ink: 'Ink and quill', keeper: 'Keeper’s seal', frost: 'Frost', blossom: 'Blossom', sunburst: 'Sunburst', harvest: 'Harvest' };
   function notesFor(user) {
     const now = Date.now(), items = [];
     progressOf(user); // logs any dice earned since last time
@@ -477,6 +478,19 @@ export function mountRoutes(core, plus) {
     for (const m of Object.values(modules.mods)) {
       if (m.author !== fresh.name || m.origin) continue;
       for (const r of m.reviews || []) if (r.by !== fresh.name) items.push({ kind: 'review', at: r.at, title: m.title, module: m.id, by: r.by, stars: r.stars, text: String(r.text || '').slice(0, 140) });
+    }
+    // new followers, and what the people you follow have been up to since you followed them
+    for (const f of accounts.followersOf(fresh.name)) items.push({ kind: 'follower', at: f.at, by: f.name });
+    for (const [who, since] of Object.entries(fresh.follows || {})) {
+      for (const m of Object.values(modules.mods)) {
+        if (m.author !== who || m.origin || m.withdrawn) continue;
+        if (m.published > since) items.push({ kind: 'following', what: 'module', at: m.published, by: who, title: m.title, module: m.id });
+        if (m.version > 1 && m.updated > since && m.updated > m.published + 60e3 && !modules.libraryOf(fresh.name).some((x) => x.id === m.id)) {
+          items.push({ kind: 'following', what: 'version', at: m.updated, by: who, title: m.title, module: m.id, version: m.version });
+        }
+      }
+      for (const e of schedule.upcoming()) if (e.by === who && e.created > since) items.push({ kind: 'following', what: 'event', at: e.created, by: who, title: e.title, event: e.id, when: e.at });
+      for (const l of lfg.open()) if (l.gm === who && l.created > since && !fresh.games[l.room]) items.push({ kind: 'following', what: 'lfg', at: l.created, by: who, title: gameSummary(l.room, fresh).title || l.room, room: l.room });
     }
     // people asking to join games you run, and answers to your own requests
     for (const [room, role] of Object.entries(fresh.games)) {
@@ -670,8 +684,20 @@ export function mountRoutes(core, plus) {
       kudos: Object.entries(u.kudos || {}).sort((a, b) => b[1] - a[1]).map(([tag, n]) => ({ tag, n })), mvp: u.mvp || 0,
       achievements: ACHIEVEMENTS.map(({ id, icon, name, text }) => ({ id, icon, name, text, at: when[id] || null, earned: ids.includes(id) })),
       modules: modules.market(req.user.name).filter((m) => m.author === u.name && !m.origin),
+      streak: streakOf(u.weekMs),
+      followers: accounts.followersOf(u.name).length, following: Object.keys(u.follows || {}).length,
+      youFollow: !!req.user.follows?.[u.name],
       you: u.name === req.user.name,
     });
+  });
+  app.post('/api/people/:name/follow', ...body, signedIn, (req, res) => {
+    try {
+      const on = req.body?.on !== false;
+      accounts.follow(req.user.name, String(req.params.name || ''), on);
+      const them = accounts.user(String(req.params.name));
+      if (on) announceAchievements(them.name); // ten followers is an achievement
+      res.json({ following: on, followers: accounts.followersOf(them.name).length });
+    } catch (e) { fail400(res, e); }
   });
   app.post('/api/me/title', ...body, signedIn, (req, res) => {
     try { accounts.setTitle(req.user.name, req.body?.id ? String(req.body.id) : null); res.json({ ok: true }); } catch (e) { fail400(res, e); }

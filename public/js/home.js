@@ -167,13 +167,16 @@ async function showDash() {
 }
 
 // the profile panel: who you are, since when, and how long you've played
-const DICE_NAMES = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes' };
-function renderProfile(games, dice) {
+const DICE_NAMES = { iron: 'Iron', oak: 'Oak', copper: 'Copper', bone: 'Bone', garnet: 'Garnet', jade: 'Jade', silver: 'Silver', obsidian: 'Obsidian', arcane: 'Arcane', dragonbone: 'Dragonbone', celestial: 'Celestial', eldritch: 'Eldritch', royal: 'Royal', void: 'Void', first: 'The First Dice', wood: 'Wood', stone: 'Stone', goldleaf: 'Gold leaf', ivory: 'Ivory', galaxy: 'Galaxy', molten: 'Molten', runes: 'Runes', lantern: 'Lantern', ink: 'Ink and quill', keeper: 'Keeper’s seal', frost: 'Frost', blossom: 'Blossom', sunburst: 'Sunburst', harvest: 'Harvest' };
+function renderProfile(games, dice, streak) {
   if (dice) {
     $('#me-dice').textContent = `${dice.unlocked} of ${dice.of} materials`;
     $('#me-dice-next').hidden = false;
-    $('#me-dice-next').textContent = dice.next ? `🎲 Next dice: ${DICE_NAMES[dice.next.finish] || dice.next.finish} — ${dice.next.need}.` : '🎲 Every dice material unlocked.';
+    $('#me-dice-next').textContent = dice.next ? `🎲 Next dice: ${DICE_NAMES[dice.next.finish] || dice.next.finish} — ${dice.next.need}.` : '🎲 Every dice material you can earn right now is yours.';
   }
+  const st = $('#me-streak');
+  st.hidden = !streak?.current;
+  if (streak?.current) st.textContent = `🔥 ${streak.current} week${streak.current === 1 ? '' : 's'} in a row${streak.thisWeek ? '' : ': play this week to keep it going'}`;
   $('#me-name').textContent = me.name;
   paintAvatars();
   $('#me-role').textContent = me.admin ? 'Admin' : `${games.filter((g) => g.role === 'gm').length ? 'GM and player' : 'Player'}`;
@@ -197,7 +200,7 @@ async function loadGames() {
   const sorted = [...data.games].map((g) => ({ ...g, gameMs: me.gameMs?.[g.room] || 0 }))
     .sort((a, b) => (upcoming(b) - upcoming(a)) || (upcoming(a) ? Date.parse(a.nextSession) - Date.parse(b.nextSession) : b.played - a.played));
   box.innerHTML = sorted.map(gameCard).join('');
-  renderProfile(data.games, data.dice);
+  renderProfile(data.games, data.dice, data.streak);
   // admins: every other campaign on the server
   const others = data.others || [];
   $('#others-section').hidden = !others.length;
@@ -572,7 +575,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- the account page ----------
-const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
+const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join', follower: 'Someone new following me', following: 'New things from people I follow' };
 async function loadAccount() {
   let d;
   try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
@@ -626,7 +629,7 @@ $('#acct-delete').onsubmit = async (e) => {
 };
 
 // ---------- notifications ----------
-const ICON = { poll: '📅', event: '🎟️', newevent: '✨', game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣' };
+const ICON = { poll: '📅', event: '🎟️', newevent: '✨', game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣', follower: '👋', following: '👀' };
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayWord = (iso) => {
   const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
@@ -653,6 +656,8 @@ function noteHtml(i, n) {
     reply: () => `<p><b>${personLink(i.by)}</b>${i.count > 1 ? ` and others (${i.count} replies)` : ''} replied in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
     mention: () => `<p><b>${personLink(i.by)}</b> mentioned you in <b>${esc(i.title)}</b></p><p class="when">${esc(i.boardName)}: “${esc(i.text)}”</p>`,
     request: () => `<p><b>${personLink(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
+    follower: () => `<p><b>${personLink(i.by)}</b> started following you</p>`,
+    following: () => `<p><b>${personLink(i.by)}</b> ${{ module: 'published', version: 'updated', event: 'is running', lfg: 'is looking for players for' }[i.what]} <b>${esc(i.title)}</b>${i.what === 'version' ? ` (v${i.version})` : ''}</p>${i.what === 'event' ? `<p class="when">${esc(fmtWhen(i.when))}</p>` : ''}`,
     answer: () => `<p>${i.status === 'accepted' ? `You're in <b>${esc(i.title)}</b>` : `Your request to join <b>${esc(i.title)}</b> wasn't accepted this time`}</p>`,
   }[i.kind]();
   const action = {
@@ -665,6 +670,8 @@ function noteHtml(i, n) {
     newevent: `<a class="btn ghost small-btn" href="#events" data-close-notes>See it</a>`,
     reply: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     mention: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
+    following: i.what === 'module' || i.what === 'version' ? `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`
+      : i.what === 'event' ? `<a class="btn ghost small-btn" href="#events" data-close-notes>See it</a>` : `<a class="btn ghost small-btn" href="/lfg.html">See it</a>`,
     answer: i.status === 'accepted' ? `<a class="btn small-btn" href="${playUrl(i.room)}">Launch</a>` : '',
   }[i.kind] || '';
   return `<div class="note-item${i.unread ? ' unread' : ''}" data-n="${n}"><span class="ico">${ICON[i.kind]}</span>

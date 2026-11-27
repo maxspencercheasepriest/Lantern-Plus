@@ -422,7 +422,7 @@ export function initPages(k) {
       <div class="pp-head">
         <span class="avatar${p.avatar ? ' photo' : ''}" style="${p.avatar ? `background-image:url('${esc(p.avatar)}')` : ''}">${p.avatar ? '' : esc(p.name[0].toUpperCase())}</span>
         <div>
-          <h1>${esc(p.name)}</h1>
+          <div class="pp-name"><h1>${esc(p.name)}</h1>${p.you ? '' : `<button class="btn${p.youFollow ? ' ghost' : ''} small-btn" data-follow="${p.youFollow ? 'off' : 'on'}">${p.youFollow ? 'Following ✓' : 'Follow'}</button>`}</div>
           ${p.title ? `<span class="pp-title">${p.title.icon} ${esc(p.title.name)}</span>` : ''}
           ${p.profile.bio ? `<p class="pp-bio">${esc(p.profile.bio)}</p>` : p.you ? '<p class="pp-bio muted">Say something about yourself on your <a href="#account">Account</a> page.</p>' : ''}
           <div class="pp-chips">
@@ -430,6 +430,7 @@ export function initPages(k) {
             ${p.profile.timezone ? `<span>🕰 ${esc(p.profile.timezone.replace(/_/g, ' '))}</span>` : ''}
             ${p.profile.contact ? `<span>💬 ${esc(p.profile.contact)}</span>` : ''}
             ${since ? `<span>Since ${esc(since)}</span>` : ''}
+            <span class="pp-follows"><b>${p.followers}</b> follower${p.followers === 1 ? '' : 's'} · <b>${p.following}</b> following</span>
           </div>
         </div>
       </div>
@@ -439,6 +440,7 @@ export function initPages(k) {
         <div class="pp-stat"><b>${p.stats.rolls}</b><span>dice rolled</span></div>
         <div class="pp-stat"><b>${p.stats.nat20} / ${p.stats.nat1}</b><span>natural 20s / 1s</span></div>
         <div class="pp-stat"><b>${p.stats.average ?? '—'}</b><span>average d20${p.stats.d20 ? ` (${p.stats.d20} rolled)` : ''}</span></div>
+        <div class="pp-stat"><b>${p.streak.current ? `🔥 ${p.streak.current}` : p.streak.best || '—'}</b><span>${p.streak.current ? `week${p.streak.current === 1 ? '' : 's'} in a row${p.streak.best > p.streak.current ? ` (best ${p.streak.best})` : ''}` : 'best run of weeks played'}</span></div>
       </div>
       ${p.kudos.length || p.mvp ? `<section class="pp-card"><h2>Kudos <span class="muted">from the people they play with</span></h2><div class="pp-chips kudos">${p.mvp ? `<span>🥇 MVP ×${p.mvp}</span>` : ''}${p.kudos.map((k) => `<span>${esc(k.tag)} ×${k.n}</span>`).join('')}</div></section>` : ''}
       ${!p.you && p.together.length ? `<p class="muted small">You play together in ${p.together.map((t) => `<b>${esc(t)}</b>`).join(', ')}.</p>` : ''}
@@ -451,8 +453,13 @@ export function initPages(k) {
       ${p.modules.length ? `<section class="pp-card"><h2>Modules</h2><div class="games">${p.modules.map((m) => card(m, 'market')).join('')}</div></section>` : ''}`;
   }
   $('#person').addEventListener('click', async (e) => {
-    const open = e.target.closest('[data-open]'), add = e.target.closest('[data-add]');
+    const open = e.target.closest('[data-open]'), add = e.target.closest('[data-add]'), fol = e.target.closest('[data-follow]');
     if (open) return openModule(open.dataset.open);
+    if (fol) {
+      const name = decodeURIComponent(location.hash.slice(3));
+      try { await api(`/api/people/${encodeURIComponent(name)}/follow`, { on: fol.dataset.follow === 'on' }); loadPerson(name); } catch (er) { toast(er.message, true); }
+      return;
+    }
     if (add) {
       try { await api(`/api/modules/${add.dataset.add}/library`, {}); toast('Added to your library'); add.outerHTML = '<span class="badge">In your library</span>'; } catch (er) { toast(er.message, true); }
     }

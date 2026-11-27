@@ -15,6 +15,7 @@ import { Schedule } from './schedule.js';
 import { startBackups, keepQuickTunnel } from './serveredition.js';
 import { mountRoutes } from './routes.js';
 import { diceProgress, freshUnlocks, LADDER } from './diceunlocks.js';
+import { streakOf } from './seasons.js';
 import { ACHIEVEMENTS, achievementInput, earned } from './achievements.js';
 import { KUDOS, sessionDice, cleanVote, tally, resultsText } from './wrapup.js';
 
@@ -41,7 +42,8 @@ export function lanternPlus(opts = {}) {
   const wrapups = new Map(); // room → the open end-of-session vote
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
   const progressOf = (u) => {
-    const p = diceProgress(u, modules?.creatorStats(u.name) || {});
+    const gmSessions = gamesOf(u).filter((g) => g.gm).reduce((a, g) => a + g.sessions, 0);
+    const p = diceProgress(u, { ...(modules?.creatorStats(u.name) || {}), gmSessions });
     accounts?.logDice(u.name, p.unlocked); // when each was earned, for the notifications list
     return p;
   };
@@ -84,6 +86,9 @@ export function lanternPlus(opts = {}) {
       stats: u.stats, hours: (u.playMs || 0) / 3600e3, games: gamesOf(u), creator: modules?.creatorStats(u.name) || {},
       dice: { unlocked: dice.unlocked.length, total: LADDER.length },
       table: { mvp: u.mvp || 0, kudosReceived: Object.values(u.kudos || {}).reduce((a, n) => a + n, 0), kudosGiven: u.kudosGiven || 0 },
+      streak: streakOf(u.weekMs).best,
+      seasons: ['frost', 'blossom', 'sunburst', 'harvest'].filter((f) => dice.unlocked.includes(f)).length,
+      followers: accounts.followersOf(u.name).length,
     });
     const ids = earned(input);
     const fresh = accounts.logAchievements(u.name, ids);

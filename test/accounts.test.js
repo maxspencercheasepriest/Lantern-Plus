@@ -289,7 +289,7 @@ test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay loc
   const gm = browser('198.51.100.31');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
   const before = (await gm.req('/api/me/games')).data.dice;
-  assert.equal(before.of, 22);
+  assert.equal(before.of, 29);
   const s = gm.socket();
   try {
     const unlocks = new Promise((r) => s.once('dice:unlocks', r));
@@ -479,4 +479,26 @@ test('ACCOUNTS=1: date polls set the next session; events become games with ever
   assert.equal(g.role, 'player', 'everyone with a seat is in the game');
   assert.equal(g.nextSession, ev.at);
   assert.ok((await pl.req('/api/me/notifications')).data.items.some((i) => i.kind === 'event' && i.event === ev.id));
+});
+
+test('ACCOUNTS=1: following someone — their profile, a notification for them, and their new events for you', async () => {
+  const a = browser('198.51.100.93'), b = browser('198.51.100.94');
+  assert.equal((await a.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await b.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  assert.equal((await b.req('/api/people/Wrapper/follow', {})).status, 400, "you can't follow yourself");
+  assert.equal((await b.req('/api/people/Nobody/follow', {})).status, 400);
+  const f = (await b.req('/api/people/Flick/follow', {})).data;
+  assert.deepEqual(f, { following: true, followers: 1 });
+  const prof = (await b.req('/api/people/Flick')).data;
+  assert.equal(prof.youFollow, true);
+  assert.equal(prof.followers, 1);
+  assert.deepEqual(Object.keys(prof.streak).sort(), ['best', 'current', 'thisWeek']);
+  assert.equal((await b.req('/api/people/Wrapper')).data.following, 1);
+  assert.ok((await a.req('/api/me/notifications')).data.items.some((i) => i.kind === 'follower' && i.by === 'Wrapper'), 'Flick hears about the new follower');
+  const ev = (await a.req('/api/events', { title: 'Follow-up night', at: new Date(Date.now() + 20 * 86400e3).toISOString(), seats: 4 })).data.event;
+  const n = (await b.req('/api/me/notifications')).data.items.find((i) => i.kind === 'following' && i.event === ev.id);
+  assert.equal(n?.what, 'event', 'followers hear about new events');
+  assert.equal((await b.req('/api/people/Flick/follow', { on: false })).data.followers, 0);
+  assert.ok(!(await b.req('/api/me/notifications')).data.items.some((i) => i.kind === 'following'), 'and stop hearing when they unfollow');
+  assert.ok('streak' in (await a.req('/api/me/games')).data);
 });

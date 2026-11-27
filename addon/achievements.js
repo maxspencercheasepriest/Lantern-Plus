@@ -28,6 +28,12 @@ export const ACHIEVEMENTS = [
   { id: 'mvp', icon: '🥇', name: 'MVP', text: 'Be voted the session’s MVP', test: (x) => x.mvp >= 1 },
   { id: 'appreciated', icon: '💐', name: 'Appreciated', text: 'Receive 10 kudos', test: (x) => x.kudosReceived >= 10 },
   { id: 'generous', icon: '🤝', name: 'Generous', text: 'Give 10 kudos', test: (x) => x.kudosGiven >= 10 },
+  // keeping at it
+  { id: 'streak-4', icon: '🔥', name: 'On a roll', text: 'Play 4 weeks in a row', test: (x) => x.streak >= 4 },
+  { id: 'streak-12', icon: '📅', name: 'Every week', text: 'Play 12 weeks in a row', test: (x) => x.streak >= 12 },
+  { id: 'streak-52', icon: '🗓️', name: 'A year and a day', text: 'Play 52 weeks in a row', test: (x) => x.streak >= 52 },
+  { id: 'four-seasons', icon: '🍂', name: 'All seasons', text: 'Earn all four seasonal dice', test: (x) => x.seasons >= 4 },
+  { id: 'following', icon: '📣', name: 'A following', text: 'Have 10 followers', test: (x) => x.followers >= 10 },
   // making
   { id: 'author', icon: '✒️', name: 'Author', text: 'Publish a module', test: (x) => x.published >= 1 },
   { id: 'acclaimed', icon: '🏆', name: 'Acclaimed', text: 'Have a module rated 4★ or more by at least 3 people', test: (x) => x.acclaimed >= 1 },
@@ -41,9 +47,10 @@ export const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((a) => a.id);
 /**
  * The numbers the tests look at, from: `stats` (an account's roll stats, `rollStats`), `hours`, `games`
  * ([{ ruleset, sessions, gm, players }] for each game they're in), `creator` (marketplace numbers), `dice` and `table`
- * (wrap-ups: mvp wins, kudos received and given).
+ * (wrap-ups: mvp wins, kudos received and given), `streak` (the best run of weeks played), `seasons` (seasonal dice
+ * earned) and `followers`.
  */
-export function achievementInput({ stats = {}, hours = 0, games = [], creator = {}, dice = {}, table = {} } = {}) {
+export function achievementInput({ stats = {}, hours = 0, games = [], creator = {}, dice = {}, table = {}, streak = 0, seasons = 0, followers = 0 } = {}) {
   const played = games.filter((g) => g.sessions > 0);
   return {
     rolls: stats.rolls || 0, nat20: stats.nat20 || 0, nat1: stats.nat1 || 0, worstRun: stats.worstRun || 0,
@@ -57,6 +64,7 @@ export function achievementInput({ stats = {}, hours = 0, games = [], creator = 
     published: creator.published || 0, acclaimed: creator.acclaimed || 0, reviewed: creator.reviewed || 0,
     diceUnlocked: dice.unlocked || 0, diceTotal: dice.total || 0,
     mvp: table.mvp || 0, kudosReceived: table.kudosReceived || 0, kudosGiven: table.kudosGiven || 0,
+    streak, seasons, followers,
   };
 }
 

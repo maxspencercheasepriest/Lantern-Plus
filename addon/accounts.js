@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { rollStats } from './achievements.js';
+import { seasonOf, weekOf, trimWeeks } from './seasons.js';
 
 export const SESSION_SHORT = 12 * 3600 * 1000;      // "remember me" off
 export const SESSION_LONG = 60 * 24 * 3600 * 1000;  // "remember me" on: 60 days
@@ -26,7 +27,7 @@ export function cleanAccountName(n) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u.test(s)) return null;
   return s;
 }
-export const NOTE_KINDS = ['game', 'event', 'poll', 'newevent', 'update', 'dice', 'achievement', 'review', 'request', 'answer', 'reply', 'mention'];
+export const NOTE_KINDS = ['game', 'event', 'poll', 'newevent', 'update', 'dice', 'achievement', 'review', 'request', 'answer', 'reply', 'mention', 'follower', 'following'];
 const AVATAR = /^\/uploads\/[a-f0-9]{16,40}\.(png|jpe?g|webp)$/;
 export const okRoom = (r) => typeof r === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r);
 
@@ -182,11 +183,34 @@ export class Accounts {
   addPlayTime(name, room, ms) {
     const u = this.user(name);
     if (!u || !(ms > 0)) return;
+    const now = this.now();
     u.playMs = (u.playMs || 0) + ms;
     u.gameMs = u.gameMs || {};
     if (okRoom(room)) u.gameMs[room] = (u.gameMs[room] || 0) + ms;
-    u.lastPlayed = this.now();
+    // time running a game (it counts extra towards the dice), each week (streaks) and each season (seasonal dice)
+    if (okRoom(room) && u.games?.[room] === 'gm') u.gmMs = (u.gmMs || 0) + ms;
+    const wk = weekOf(now);
+    u.weekMs = trimWeeks({ ...(u.weekMs || {}), [wk]: (u.weekMs?.[wk] || 0) + ms });
+    const se = seasonOf(now).key;
+    u.seasonMs = { ...(u.seasonMs || {}), [se]: (u.seasonMs?.[se] || 0) + ms };
+    u.lastPlayed = now;
     this.save();
+  }
+  /** Follow someone (or stop): you hear when they publish a module, post an event or look for players. */
+  follow(name, other, on = true) {
+    const u = this.user(name), o = this.user(other);
+    if (!u || !o) throw new Error("There's nobody here by that name");
+    if (u === o) throw new Error("You can't follow yourself");
+    u.follows = { ...(u.follows || {}) };
+    if (on) u.follows[o.name] ||= this.now(); else delete u.follows[o.name];
+    this.save();
+    return Object.keys(u.follows);
+  }
+  /** Who follows someone: [{ name, at }], newest first. */
+  followersOf(name) {
+    const n = this.user(name)?.name;
+    if (!n) return [];
+    return Object.values(this.data.users).filter((u) => u.follows?.[n]).map((u) => ({ name: u.name, at: u.follows[n] })).sort((a, b) => b.at - a.at);
   }
   listUsers() {
     return Object.values(this.data.users).map((u) => this.publicUser(u)).sort((a, b) => a.name.localeCompare(b.name));
@@ -216,8 +240,10 @@ export class Accounts {
   }
 
   deleteUser(name) {
-    if (!this.user(name)) throw new Error('No such person');
+    const gone = this.user(name);
+    if (!gone) throw new Error('No such person');
     delete this.data.users[key(name)];
+    for (const u of Object.values(this.data.users)) if (u.follows?.[gone.name]) delete u.follows[gone.name];
     this.prune();
     this.save();
   }
