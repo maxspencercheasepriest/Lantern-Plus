@@ -113,3 +113,15 @@ socket.on('presence', (users) => {
 });
 new MutationObserver(() => decorate()).observe(document.getElementById('chat-log') || document.body, { childList: true });
 store.on?.('ext', () => loadAvatars(true));
+
+// ---------- achievements: a moment at the table when you earn one ----------
+socket.on('plus:achievement', (list) => {
+  for (const a of list || []) toast(`🏆 Achievement: ${a.icon} ${a.name} — ${a.text}`);
+});
+// names in the "who's here" chips open that person's profile (in a new tab, so the game stays put)
+document.getElementById('presence')?.addEventListener('click', (e) => {
+  const chip = e.target.closest('span');
+  if (!chip || !store.account) return;
+  const name = chip.textContent.replace(/^●\s*/, '').trim();
+  if (name) window.open(`/home.html#u/${encodeURIComponent(name)}`, '_blank', 'noopener');
+});

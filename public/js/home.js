@@ -319,7 +319,7 @@ async function renderGame() {
   try { d = await api(`/api/games/${encodeURIComponent(gameRoom)}`); } catch (e) { $('#dlg-game-error').textContent = e.message; return; }
   $('#members').innerHTML = d.members.map((m) => `
     <li data-name="${esc(m.name)}">
-      <span class="grow">${miniAvatar(m)}${esc(m.name)}${m.name === me.name ? ' <span class="muted small">(you)</span>' : ''}</span>
+      <span class="grow">${miniAvatar(m)}${personLink(m.name)}${m.name === me.name ? ' <span class="muted small">(you)</span>' : ''}</span>
       <select data-role>${['player', 'gm'].map((r) => `<option value="${r}"${m.role === r ? ' selected' : ''}>${r === 'gm' ? 'GM' : 'Player'}</option>`).join('')}</select>
       <button class="btn ghost danger" data-remove title="Take them out of this game (their account stays)">Remove</button>
     </li>`).join('') || '<li class="muted">Nobody yet.</li>';
@@ -353,7 +353,7 @@ function renderRequests(list) {
   const shown = list.filter((r) => r.status === 'pending' || Date.now() - (r.decided || r.at) < 14 * 864e5);
   $('.lfg-req-title').hidden = !shown.length;
   $('#lfg-requests').innerHTML = shown.map((r) => `<li data-req="${esc(r.id)}">
-    <span class="grow">${miniAvatar({ name: r.name, avatar: r.avatar })}<b>${esc(r.name)}</b> <span class="muted small">${esc(ago(r.at))}</span>${r.message ? `<br><span class="small">“${esc(r.message)}”</span>` : ''}
+    <span class="grow">${miniAvatar({ name: r.name, avatar: r.avatar })}<b>${personLink(r.name)}</b> <span class="muted small">${esc(ago(r.at))}</span>${r.message ? `<br><span class="small">“${esc(r.message)}”</span>` : ''}
       ${r.profile?.bio ? `<br><span class="muted small">${esc(r.profile.bio)}</span>` : ''}
       ${r.profile?.systems?.length || r.profile?.contact || r.profile?.timezone ? `<br><span class="muted small">${[r.profile.systems?.length ? `Likes ${r.profile.systems.map((x) => esc(rulesetName(x))).join(', ')}` : '', r.profile.timezone ? esc(r.profile.timezone.replace(/_/g, ' ')) : '', r.profile.contact ? `Contact: ${esc(r.profile.contact)}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>
     ${r.status === 'pending' ? '<button class="btn primary" data-accept>Accept</button><button class="btn ghost" data-decline>Decline</button>'
@@ -441,7 +441,8 @@ function paintAvatar(el, u) {
   el.style.backgroundImage = u.avatar ? `url("${u.avatar}")` : '';
   el.classList.toggle('photo', !!u.avatar);
 }
-const miniAvatar = (u) => `<span class="mini-avatar" ${u.avatar ? `style="background-image:url('${esc(u.avatar)}')"` : ''}>${u.avatar ? '' : esc((u.name[0] || '?').toUpperCase())}</span>`;
+const miniAvatar = (u) => `<a class="person-link" href="#u/${encodeURIComponent(u.name)}" title="${esc(u.name)}'s profile"><span class="mini-avatar" ${u.avatar ? `style="background-image:url('${esc(u.avatar)}')"` : ''}>${u.avatar ? '' : esc((u.name[0] || '?').toUpperCase())}</span></a>`;
+const personLink = (name) => `<a class="person-link" href="#u/${encodeURIComponent(name)}">${esc(name)}</a>`;
 
 /** A square crop of the middle, 256 pixels, as a JPEG: small, and without a phone photo's hidden location. */
 async function squarePhoto(file) {
@@ -488,6 +489,7 @@ function openMenu(open = menu.hidden) {
   $('#me-menu-btn').setAttribute('aria-expanded', String(open));
   if (open) {
     $('#menu-name').textContent = me.name;
+    $('#menu-profile').href = `#u/${encodeURIComponent(me.name)}`;
     $('#menu-role').textContent = me.admin ? 'Admin' : '';
     menu.querySelector('button, a')?.focus();
   }
@@ -502,7 +504,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- the account page ----------
-const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
+const NOTE_LABELS = { game: 'Games coming up', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join' };
 async function loadAccount() {
   let d;
   try { d = await api('/api/me/account'); } catch (e) { return toast(e.message, true); }
@@ -518,6 +520,12 @@ async function loadAccount() {
   f.timezone.value = p.timezone || '';
   $('#acct-systems').innerHTML = Object.entries(RULESET_INFO).filter(([id]) => id !== 'generic')
     .map(([id, r]) => `<label><input type="checkbox" value="${esc(id)}"${(p.systems || []).includes(id) ? ' checked' : ''}> ${esc(r.name)}</label>`).join('');
+  try {
+    const mine = await api(`/api/people/${encodeURIComponent(me.name)}`);
+    const got = mine.achievements.filter((a) => a.earned);
+    f.title.innerHTML = `<option value="">None</option>${got.map((a) => `<option value="${esc(a.id)}">${a.icon} ${esc(a.name)}</option>`).join('')}`;
+    f.title.value = mine.title?.id || '';
+  } catch { /* leave it */ }
   $('#acct-notes').innerHTML = Object.entries(NOTE_LABELS)
     .map(([k, label]) => `<label><input type="checkbox" data-note="${k}"${me.notePrefs?.[k] !== false ? ' checked' : ''}> ${esc(label)}</label>`).join('');
   $('#acct-devices').textContent = d.devices > 1 ? `You're logged in on ${d.devices} devices (or browsers).` : "You're only logged in here.";
@@ -530,6 +538,7 @@ $('#acct-profile').onsubmit = async (e) => {
   try {
     const r = await api('/api/me/profile', { bio: f.bio.value, contact: f.contact.value, timezone: f.timezone.value, systems: [...$('#acct-systems').querySelectorAll('input:checked')].map((x) => x.value) });
     me.profile = r.profile;
+    await api('/api/me/title', { id: f.title.value || null });
     $('#acct-saved').textContent = 'Saved';
     toast('Your details are saved');
   } catch (err) { toast(err.message, true); }
@@ -549,7 +558,7 @@ $('#acct-delete').onsubmit = async (e) => {
 };
 
 // ---------- notifications ----------
-const ICON = { game: '🗓', update: '⬆️', dice: '🎲', review: '★', request: '✋', answer: '✉️' };
+const ICON = { game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️' };
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayWord = (iso) => {
   const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
@@ -568,8 +577,9 @@ function noteHtml(i, n) {
     game: () => `<p><b>${esc(i.title)}</b> — ${esc(dayWord(i.when))}</p><p class="when">${esc(fmtWhen(i.when))}</p>`,
     update: () => `<p><b>${esc(i.title)}</b> has a new version (v${i.version})</p>`,
     dice: () => `<p>New dice unlocked: <b>${esc(i.title)}</b></p><p class="when">Pick it at the table: Dice ▸ Your dice</p>`,
-    review: () => `<p><b>${esc(i.by)}</b> reviewed <b>${esc(i.title)}</b> <span class="stars-text">${stars(i.stars)}</span></p>${i.text ? `<p class="when">“${esc(i.text)}”</p>` : ''}`,
-    request: () => `<p><b>${esc(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
+    achievement: () => `<p>Achievement: <b>${i.icon} ${esc(i.title)}</b></p><p class="when">${esc(i.text)}</p>`,
+    review: () => `<p><b>${personLink(i.by)}</b> reviewed <b>${esc(i.title)}</b> <span class="stars-text">${stars(i.stars)}</span></p>${i.text ? `<p class="when">“${esc(i.text)}”</p>` : ''}`,
+    request: () => `<p><b>${personLink(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
     answer: () => `<p>${i.status === 'accepted' ? `You're in <b>${esc(i.title)}</b>` : `Your request to join <b>${esc(i.title)}</b> wasn't accepted this time`}</p>`,
   }[i.kind]();
   const action = {
@@ -595,6 +605,7 @@ $('#notes-list').addEventListener('click', (e) => {
   const m = e.target.closest('[data-open-module]'), g = e.target.closest('[data-manage-game]');
   if (m) { $('#dlg-notes').close(); location.hash = 'library'; pages.openModule(m.dataset.openModule); }
   if (g) { $('#dlg-notes').close(); openGame(g.dataset.manageGame); }
+  if (e.target.closest('.person-link')) $('#dlg-notes').close();
 });
 setInterval(() => { if (me && !document.hidden) loadNotes(); }, 120e3);
 
@@ -683,7 +694,7 @@ async function renderAdmin() {
   $('#users').innerHTML = users.map((u) => {
     const games = Object.entries(u.games).map(([r, role]) => `${esc(r)}${role === 'gm' ? ' (GM)' : ''}`).join(', ');
     return `<li data-name="${esc(u.name)}">
-      <span class="grow">${miniAvatar(u)}<strong>${esc(u.name)}</strong>${u.admin ? ' <span class="badge gm">Admin</span>' : ''}<br><span class="muted small">${games || 'No games'}</span>
+      <span class="grow">${miniAvatar(u)}<strong>${personLink(u.name)}</strong>${u.admin ? ' <span class="badge gm">Admin</span>' : ''}<br><span class="muted small">${games || 'No games'}</span>
         <br><span class="muted small">Joined ${u.created ? esc(longDate(u.created)) : 'before dates were kept'} · played ${esc(hoursOf(u.playMs))}${u.lastPlayed ? ` · last ${esc(ago(u.lastPlayed))}` : ''}</span></span>
       <button class="btn ghost" data-reset>Reset password</button>
       ${u.name === me.name ? '' : `<button class="btn ghost" data-admin="${u.admin ? '0' : '1'}">${u.admin ? 'Remove admin' : 'Make admin'}</button>
@@ -768,3 +779,9 @@ $('#bring-file').onchange = (e) => {
   status.textContent = 'Uploading…';
   xhr.send(fd);
 };
+
+// a name or photo inside a window (People, Players & invites, Notifications) opens that person's profile behind it
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('dialog .person-link');
+  if (link) link.closest('dialog').close();
+});

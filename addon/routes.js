@@ -8,13 +8,14 @@ import { readCookie, sessionCookie, NOTE_KINDS } from './accounts.js';
 import { moduleSnapshot, gameFromModule, EXPORT_LIMIT, LANTERN_MIME } from './community.js';
 import { backupNow, listBackups, checkForUpdate, downloadUpdate, importCampaignsZip } from './serveredition.js';
 import { LADDER } from './diceunlocks.js';
+import { ACHIEVEMENTS } from './achievements.js';
 
 export function mountRoutes(core, plus) {
   const {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf } = plus;
+  const { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -251,6 +252,7 @@ export function mountRoutes(core, plus) {
       if (req.body?.on === false) modules.removeFromLibrary(req.user.name, m.id); else modules.addToLibrary(req.user.name, m.id);
       res.json({ inLibrary: modules.inLibrary(req.user.name, m.id) });
       announceDice(req.user.name); announceDice(m.author); // dice: a library add counts for both
+      announceAchievements(m.author);
     } catch (e) { fail400(res, e); }
   });
   app.post('/api/modules/:id/seen', ...body, signedIn, (req, res) => { modules.seen(req.user.name, req.params.id); res.json({ ok: true }); });
@@ -260,7 +262,7 @@ export function mountRoutes(core, plus) {
       if (req.body?.remove) modules.deleteReview(m.id, req.user.admin && req.body.by ? String(req.body.by) : req.user.name);
       else modules.review(m.id, req.user.name, req.body?.stars, req.body?.text);
       res.json({ module: modules.detail(m.id, req.user.name) });
-      if (!req.body?.remove) announceDice(m.author); // dice: reviews count for the author
+      if (!req.body?.remove) { announceDice(m.author); announceAchievements(m.author); announceAchievements(req.user.name); } // reviews count for the author (and Critic for the reviewer)
     } catch (e) { fail400(res, e); }
   });
   app.post('/api/modules/:id/withdraw', ...body, signedIn, (req, res) => {
@@ -314,7 +316,7 @@ export function mountRoutes(core, plus) {
       });
       log(`  ${req.user.name} published "${m.title}" (version ${m.version}, ${m.visibility})`);
       res.json({ module: modules.card(m, req.user.name) });
-      announceDice(m.author); // dice: publishing and updates count
+      announceDice(m.author); announceAchievements(m.author); // dice and achievements: publishing and updates count
     } catch (e) { fail400(res, e); }
   });
   // export: a .lantern file to give to another Lantern server
@@ -441,6 +443,12 @@ export function mountRoutes(core, plus) {
     }
     // dice you've earned
     for (const d of fresh.diceLog || []) items.push({ kind: 'dice', at: d.at, title: DICE_LABEL[d.finish] || d.finish, finish: d.finish });
+    // achievements earned
+    achievementsOf(accounts.user(fresh.name) || fresh);
+    for (const a of (accounts.user(fresh.name) || fresh).achLog || []) {
+      const def = ACHIEVEMENTS.find((x) => x.id === a.id);
+      if (def) items.push({ kind: 'achievement', at: a.at, title: def.name, icon: def.icon, text: def.text });
+    }
     // reviews of your modules
     for (const m of Object.values(modules.mods)) {
       if (m.author !== fresh.name || m.origin) continue;
@@ -461,6 +469,34 @@ export function mountRoutes(core, plus) {
     const all = [...games, ...recent].filter(want).map((i) => ({ ...i, unread: i.at > read && i.at <= now }));
     return { items: all, unread: all.filter((i) => i.unread).length };
   }
+  // ---------- people's profiles: who they are, what they've played, earned and made ----------
+  app.get('/api/people/:name', signedIn, (req, res) => {
+    const u = accounts.user(String(req.params.name || ''));
+    if (!u) return res.status(404).json({ error: "There's nobody here by that name" });
+    const { ids } = achievementsOf(u);
+    const when = Object.fromEntries((u.achLog || []).map((a) => [a.id, a.at]));
+    const st = u.stats || {};
+    const games = gamesOf(u);
+    const shared = Object.keys(u.games || {}).filter((g) => req.user.games[g]); // games you're both in
+    const dice = progressOf(u);
+    res.set('Cache-Control', 'no-cache').json({
+      name: u.name, avatar: u.avatar || null, admin: !!u.admin, since: u.created || null, lastPlayed: u.lastPlayed || null,
+      title: u.title && ids.includes(u.title) ? ACHIEVEMENTS.find((a) => a.id === u.title) : null,
+      profile: { bio: '', contact: '', timezone: '', systems: [], ...(u.profile || {}) },
+      hours: (u.playMs || 0) / 3600e3,
+      games: games.length, sessions: games.reduce((a, g) => a + g.sessions, 0), gmSessions: games.filter((g) => g.gm).reduce((a, g) => a + g.sessions, 0),
+      together: shared.map((g) => gameSummary(g, req.user).title || g),
+      stats: { rolls: st.rolls || 0, d20: st.d20 || 0, average: st.d20 ? Math.round((st.d20Sum / st.d20) * 10) / 10 : null, nat20: st.nat20 || 0, nat1: st.nat1 || 0 },
+      dice: { unlocked: dice.unlocked, of: LADDER.length },
+      achievements: ACHIEVEMENTS.map(({ id, icon, name, text }) => ({ id, icon, name, text, at: when[id] || null, earned: ids.includes(id) })),
+      modules: modules.market(req.user.name).filter((m) => m.author === u.name && !m.origin),
+      you: u.name === req.user.name,
+    });
+  });
+  app.post('/api/me/title', ...body, signedIn, (req, res) => {
+    try { accounts.setTitle(req.user.name, req.body?.id ? String(req.body.id) : null); res.json({ ok: true }); } catch (e) { fail400(res, e); }
+  });
+
   // ---------- your account: details, notifications wanted, devices, and leaving ----------
   app.get('/api/me/account', signedIn, (req, res) => res.json({ user: accounts.publicUser(req.user), devices: accounts.sessionsOf(req.user.name) }));
   app.post('/api/me/profile', ...body, signedIn, (req, res) => {

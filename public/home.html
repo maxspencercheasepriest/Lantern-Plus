@@ -71,6 +71,7 @@
         <div class="me-menu" id="me-menu" role="menu" hidden>
           <div class="me-menu-who"><strong id="menu-name"></strong><span class="muted small" id="menu-role"></span></div>
           <button type="button" role="menuitem" id="btn-notes">🔔 Notifications <span class="menu-count" id="menu-notes-count" hidden></span></button>
+          <a role="menuitem" href="#" id="menu-profile">🪪 Your profile</a>
           <a role="menuitem" href="#account" id="menu-account">👤 Account</a>
           <label role="menuitem" class="menu-file">📷 Change photo<input type="file" id="me-photo" accept="image/*" hidden></label>
           <button type="button" role="menuitem" data-menu="password">🔑 Change password</button>
@@ -153,6 +154,11 @@
       <p id="vault-empty" class="empty muted" hidden>No characters saved yet.</p>
     </main>
 
+    <!-- someone's profile (#u/Name) -->
+    <main class="dash-main page profile-page" data-pagebox="profile" hidden>
+      <div id="person"></div>
+    </main>
+
     <!-- your account -->
     <main class="dash-main page account-page" data-pagebox="account" hidden>
       <div class="dash-title"><h1>Your account</h1></div>
@@ -175,6 +181,7 @@
             <label>Time zone <select name="timezone"></select></label>
           </div>
           <fieldset class="acct-systems"><legend>Games you like</legend><div id="acct-systems"></div></fieldset>
+          <label>Your title <span class="muted small">(an achievement you've earned, shown under your name)</span><select name="title"></select></label>
           <div class="row"><button class="btn primary" type="submit">Save</button><span class="muted small" id="acct-saved"></span></div>
         </form>
       </section>

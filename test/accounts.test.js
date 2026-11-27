@@ -364,3 +364,28 @@ test('ACCOUNTS=1: the account page — details, notification choices, other devi
   if (admins.length === 1) assert.match((await a.req('/api/me/delete', { password: 'lantern-gm' })).data.error, /only admin/);
   await a.req('/api/admin/settings', { openSignup: false });
 });
+
+test('ACCOUNTS=1: rolls count towards dice stats and achievements, and profiles show them', async () => {
+  const gm = browser('198.51.100.61');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  const s = gm.socket();
+  try {
+    const got = new Promise((r) => s.on('plus:achievement', r));
+    assert.ok((await emit(s, 'join', { room: 'thaw' })).ok);
+    const r = await emit(s, 'roll:digital', { expr: '1d20', label: 'Test' });
+    assert.ok(r.ok, r.error);
+    const list = await got;
+    assert.ok(list.some((a) => a.id === 'first-roll'), 'First roll, straight away at the table');
+  } finally { s.close(); }
+  const p = (await gm.req('/api/people/Flick')).data;
+  assert.equal(p.name, 'Flick');
+  assert.ok(p.stats.rolls >= 1 && p.stats.d20 >= 1);
+  assert.ok(p.achievements.find((a) => a.id === 'first-roll').earned);
+  assert.equal(p.you, true);
+  assert.equal((await gm.req('/api/people/Nobody')).status, 404);
+  // a title: only one you've earned
+  assert.equal((await gm.req('/api/me/title', { id: 'maestro' })).status, 400);
+  assert.equal((await gm.req('/api/me/title', { id: 'first-roll' })).status, 200);
+  assert.equal((await gm.req('/api/people/Flick')).data.title.id, 'first-roll');
+  assert.ok((await gm.req('/api/me/notifications')).data.items.some((i) => i.kind === 'achievement'));
+});

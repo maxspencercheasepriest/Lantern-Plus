@@ -14,3 +14,4 @@
 .plus-face { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-right: 4px; }
 .presence span .plus-face { width: 14px; height: 14px; margin: 0 4px 0 -3px; vertical-align: -2px; }
 #chat-log .who .plus-face { width: 18px; height: 18px; margin-right: 0; align-self: center; }
+.presence span { cursor: pointer; }

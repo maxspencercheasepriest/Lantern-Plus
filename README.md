@@ -61,6 +61,20 @@ GM_PASSWORD=pick-something DATA_DIR=./data npm start
 
 On **Your games**, click the round picture by your name (or **Change photo**) and choose a photo. Lantern crops it to a square and shrinks it in your browser before it's sent, which also drops any hidden details a phone adds, like where the photo was taken. Your photo shows on your profile, in each game's **Players & invites**, in the admin's **People** list, and at the table: in the row of who's here and beside your chat messages. **Remove** goes back to your initial.
 
+### Profiles and achievements
+
+Everyone has a profile: click a name or photo anywhere (Players & invites, People, join requests, reviews, a module's author, or the names at the top of the table) or **Your profile** in the menu under your photo. It shows their photo, about-me, the games they like, time at the table, sessions played and run, dice stats (rolls, natural 20s and 1s, average d20), their achievements, their dice collection and the modules they've published.
+
+There are 22 achievements, earned as you go and announced at the table the moment you get one (they're in Notifications too):
+
+- **Rolling:** First roll, Natural 20, Twenty twenties, Critical fumble, Cursed (three natural 1s in a row), Against the odds (01 on percentile dice), Doom (100), A thousand rolls
+- **Playing:** Pull up a chair, Regular (10 sessions of one game), Old hands (25), Tourist (3 systems), Polyglot (5), Marathon (100 hours)
+- **Running games:** Storyteller (5 sessions as GM), Maestro (25), Full table (5 or more players)
+- **Making:** Author (publish a module), Acclaimed (a module rated 4★ by 3 or more people), Critic (review 3 modules)
+- **Collecting:** Collector (10 dice materials), Completionist (all of them)
+
+Pick one as your title on the **Account** page; it shows under your name on your profile. A d20 dropped by advantage or disadvantage doesn't count towards the dice stats.
+
 ### Your account
 
 Your photo sits in the top right of every page; click it for a menu: **Notifications** (with how many are new), **Account**, **Change photo**, **Change password**, **People** (admins) and **Log out**. Clicking the photo on your profile card opens the same menu.

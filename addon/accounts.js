@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { rollStats } from './achievements.js';
 
 export const SESSION_SHORT = 12 * 3600 * 1000;      // "remember me" off
 export const SESSION_LONG = 60 * 24 * 3600 * 1000;  // "remember me" on: 60 days
@@ -25,7 +26,7 @@ export function cleanAccountName(n) {
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u.test(s)) return null;
   return s;
 }
-export const NOTE_KINDS = ['game', 'update', 'dice', 'review', 'request', 'answer'];
+export const NOTE_KINDS = ['game', 'update', 'dice', 'achievement', 'review', 'request', 'answer'];
 const AVATAR = /^\/uploads\/[a-f0-9]{16,40}\.(png|jpe?g|webp)$/;
 export const okRoom = (r) => typeof r === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r);
 
@@ -127,6 +128,36 @@ export class Accounts {
   endOtherSessions(name, token) {
     const keep = typeof token === 'string' ? sha(token) : '';
     for (const [k, s] of Object.entries(this.data.sessions)) if (s.user === key(name) && k !== keep) delete this.data.sessions[k];
+    this.save();
+  }
+  /** A roll at the table, into someone's dice stats (see achievements.js `rollStats`). Saved at most every 30 s. */
+  addRoll(name, result) {
+    const u = this.user(name);
+    if (!u) return null;
+    u.stats = rollStats(u.stats, result);
+    if (!this.rollSave) this.rollSave = setTimeout(() => { this.rollSave = null; this.save(); }, 30e3);
+    this.rollSave.unref?.();
+    return u.stats;
+  }
+  /** Achievements newly earned, with when. Returns the ones added. */
+  logAchievements(name, ids) {
+    const u = this.user(name);
+    if (!u) return [];
+    u.achLog ||= [];
+    const have = new Set(u.achLog.map((a) => a.id));
+    const add = ids.filter((id) => !have.has(id));
+    if (!add.length) return [];
+    const at = this.now();
+    for (const id of add) u.achLog.push({ id, at });
+    this.save();
+    return add;
+  }
+  /** The achievement someone shows as their title (one they've earned), or none. */
+  setTitle(name, id) {
+    const u = this.user(name);
+    if (!u) throw new Error('No such person');
+    if (id && !(u.achLog || []).some((a) => a.id === id)) throw new Error("You haven't earned that one yet");
+    if (id) u.title = id; else delete u.title;
     this.save();
   }
   /** Notifications: everything older than this has been seen. */

@@ -12,7 +12,8 @@ import { Accounts, readCookie } from './accounts.js';
 import { Modules, Vault, Lfg } from './community.js';
 import { startBackups, keepQuickTunnel } from './serveredition.js';
 import { mountRoutes } from './routes.js';
-import { diceProgress, freshUnlocks } from './diceunlocks.js';
+import { diceProgress, freshUnlocks, LADDER } from './diceunlocks.js';
+import { ACHIEVEMENTS, achievementInput, earned } from './achievements.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, '..', 'public');
@@ -52,6 +53,47 @@ export function lanternPlus(opts = {}) {
     accounts.setDiceSeen(name, seen);
     for (const s of atTable) s.emit('dice:unlocks', { locked: p.locked, next: p.next, fresh });
   };
+  /**
+   * Someone's games as achievements see them: [{ room, ruleset, sessions, gm, players }], from each game's record of
+   * who played on which days (the core's room.played) and the account's roles. Cached for a minute (rolls check often).
+   */
+  const gamesCache = new Map();
+  const gamesOf = (u) => {
+    const hit = gamesCache.get(u.name);
+    if (hit && Date.now() - hit.at < 60e3) return hit.games;
+    const games = Object.entries(u.games || {}).map(([room, role]) => {
+      let r = coreRef?.rooms?.get(room);
+      if (!r) { try { r = JSON.parse(fs.readFileSync(path.join(coreRef.ROOMS_DIR, `${room}.json`), 'utf8')); } catch { r = null; } }
+      const mine = r?.played?.[u.name];
+      return {
+        room, ruleset: r?.settings?.ruleset || '', sessions: mine?.days?.length || 0, gm: role === 'gm',
+        players: accounts.membersOf(room).filter((m) => m.role === 'player').length,
+      };
+    });
+    gamesCache.set(u.name, { at: Date.now(), games });
+    return games;
+  };
+  /** Which achievements someone has, logging any new ones; returns { ids, input, fresh }. */
+  const achievementsOf = (u) => {
+    const dice = progressOf(u);
+    const input = achievementInput({
+      stats: u.stats, hours: (u.playMs || 0) / 3600e3, games: gamesOf(u), creator: modules?.creatorStats(u.name) || {},
+      dice: { unlocked: dice.unlocked.length, total: LADDER.length },
+    });
+    const ids = earned(input);
+    const fresh = accounts.logAchievements(u.name, ids);
+    return { ids, input, fresh };
+  };
+  /** New achievements: a message at the table straight away (and they're in Notifications either way). */
+  const announceAchievements = (name) => {
+    const u = accounts?.user(name);
+    if (!u) return;
+    const { fresh } = achievementsOf(u);
+    if (!fresh.length) return;
+    const list = fresh.map((id) => ACHIEVEMENTS.find((a) => a.id === id)).map(({ id, icon, name: n, text }) => ({ id, icon, name: n, text }));
+    for (const s of coreRef?.io?.sockets?.sockets?.values?.() || []) if (s.data?.name === name) s.emit('plus:achievement', list);
+  };
+
   return {
     home: true, // "/" without a game goes to Your games
     clientScripts: ['/plus/js/plus.js'],
@@ -72,7 +114,7 @@ export function lanternPlus(opts = {}) {
       // our pages and browser files
       app.use('/plus', express.static(PUBLIC));
       for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
-      mountRoutes(core, { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf });
+      mountRoutes(core, { accounts, modules, vault, lfg, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
     },
 
     /** Who's joining: from their login, and only into a game that's theirs. */
@@ -87,7 +129,16 @@ export function lanternPlus(opts = {}) {
     /** Time at the table, onto the account; crossing a line on the dice ladder tells them at the table. */
     playTime(name, room, ms) {
       accounts?.addPlayTime(name, room, ms);
+      gamesCache.delete(name);
       announceDice(name);
+      announceAchievements(name);
+    },
+
+    /** Every roll at the table: into the roller's dice stats, then any achievements it earns (a first natural 20…). */
+    rolled({ name, result }) {
+      if (!accounts?.user(name) || !result) return;
+      accounts.addRoll(name, result);
+      announceAchievements(name);
     },
 
     /** Dice materials still to earn (the core's Dice tab), and any earned since they last joined a table. */

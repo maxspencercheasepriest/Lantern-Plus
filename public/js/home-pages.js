@@ -2,6 +2,7 @@
 // vault and looking for group. home.js hands over its helpers; the server side is in community.js.
 import { renderMarkdown } from '/js/markdown.js';
 import { listingHtml, wireListings } from './lfgview.js';
+import { FINISHES } from '/shared/dicestyle.js';
 
 export function initPages(k) {
   const { $, esc, api, toast, ago, rulesetName, RULESET_INFO } = k;
@@ -12,10 +13,18 @@ export function initPages(k) {
   const sizeOf = (n) => (!n ? '' : n > 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n > 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const stars = (n) => `<span class="stars" title="${n ? `${n} out of 5` : 'No reviews yet'}">${[1, 2, 3, 4, 5].map((i) => `<i class="${n >= i - 0.25 ? 'on' : n >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
   const contentsLine = (c = {}) => [c.scenes && `${c.scenes} scene${c.scenes === 1 ? '' : 's'}`, c.notes && `${c.notes} notes`, c.handouts && `${c.handouts} handouts`, c.npcs && `${c.npcs} NPCs`, c.tracks && `${c.tracks} tracks`].filter(Boolean).join(' · ');
-  const byLine = (m) => (m.origin ? `by ${esc(m.author)}, brought in by ${esc(m.importedBy)}` : `by ${esc(m.author)}`);
+  const byLine = (m) => (m.origin ? `by ${esc(m.author)}, brought in by ${esc(m.importedBy)}` : `by <a class="person-link" href="#u/${encodeURIComponent(m.author)}">${esc(m.author)}</a>`);
 
   // ---------- pages ----------
   function show(page) {
+    // someone's profile: #u/Name
+    if (page.startsWith('u/')) {
+      current = 'profile';
+      for (const a of document.querySelectorAll('#dash-nav a')) a.classList.remove('active');
+      for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== 'profile';
+      scrollTo(0, 0);
+      return loadPerson(decodeURIComponent(page.slice(2)));
+    }
     if (!PAGES.includes(page)) page = 'games';
     current = page;
     for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === page);
@@ -219,6 +228,55 @@ export function initPages(k) {
       : '<p class="empty muted">No games are looking for players just now. GMs: list yours from its card’s <b>Players &amp; invites</b>.</p>';
   }
   wireListings($('#lfg'), { api, reload: () => { loadLfg(); k.loadGames(); }, toast, signedIn: true });
+
+  // ---------- someone's profile ----------
+  async function loadPerson(name) {
+    const box = $('#person');
+    box.innerHTML = '<p class="muted">Loading…</p>';
+    let p;
+    try { p = await api(`/api/people/${encodeURIComponent(name)}`); } catch (e) { box.innerHTML = `<p class="empty muted">${esc(e.message)}</p>`; return; }
+    const hours = p.hours < 1 ? `${Math.round(p.hours * 60)} min` : `${p.hours < 10 ? p.hours.toFixed(1) : Math.round(p.hours)} h`;
+    const got = p.achievements.filter((a) => a.earned);
+    const mats = Object.entries(FINISHES).filter(([, f]) => f.material);
+    const since = p.since ? new Date(p.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : '';
+    box.innerHTML = `
+      <div class="pp-head">
+        <span class="avatar${p.avatar ? ' photo' : ''}" style="${p.avatar ? `background-image:url('${esc(p.avatar)}')` : ''}">${p.avatar ? '' : esc(p.name[0].toUpperCase())}</span>
+        <div>
+          <h1>${esc(p.name)}</h1>
+          ${p.title ? `<span class="pp-title">${p.title.icon} ${esc(p.title.name)}</span>` : ''}
+          ${p.profile.bio ? `<p class="pp-bio">${esc(p.profile.bio)}</p>` : p.you ? '<p class="pp-bio muted">Say something about yourself on your <a href="#account">Account</a> page.</p>' : ''}
+          <div class="pp-chips">
+            ${p.profile.systems.map((x) => `<span>${esc(rulesetName(x))}</span>`).join('')}
+            ${p.profile.timezone ? `<span>🕰 ${esc(p.profile.timezone.replace(/_/g, ' '))}</span>` : ''}
+            ${p.profile.contact ? `<span>💬 ${esc(p.profile.contact)}</span>` : ''}
+            ${since ? `<span>Since ${esc(since)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="pp-grid">
+        <div class="pp-stat"><b>${esc(hours)}</b><span>at the table</span></div>
+        <div class="pp-stat"><b>${p.sessions}</b><span>sessions played${p.gmSessions ? ` (${p.gmSessions} as GM)` : ''}</span></div>
+        <div class="pp-stat"><b>${p.stats.rolls}</b><span>dice rolled</span></div>
+        <div class="pp-stat"><b>${p.stats.nat20} / ${p.stats.nat1}</b><span>natural 20s / 1s</span></div>
+        <div class="pp-stat"><b>${p.stats.average ?? '—'}</b><span>average d20${p.stats.d20 ? ` (${p.stats.d20} rolled)` : ''}</span></div>
+      </div>
+      ${!p.you && p.together.length ? `<p class="muted small">You play together in ${p.together.map((t) => `<b>${esc(t)}</b>`).join(', ')}.</p>` : ''}
+      <section class="pp-card"><h2>Achievements <span class="muted">${got.length} of ${p.achievements.length}</span></h2>
+        <div class="ach-grid">${p.achievements.map((a) => `<div class="ach${a.earned ? '' : ' locked'}" title="${esc(a.text)}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><small>${a.earned && a.at ? `${esc(new Date(a.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}` : esc(a.text)}</small></div></div>`).join('')}</div>
+      </section>
+      <section class="pp-card"><h2>Dice <span class="muted">${p.dice.unlocked.length} of ${p.dice.of} materials</span></h2>
+        <div class="dice-row">${mats.map(([k, f]) => `<span class="dice-chip${p.dice.unlocked.includes(k) ? '' : ' locked'}"><i style="--a:${f.colors[0]};--b:${f.colors[1]}"></i>${esc(f.label)}</span>`).join('')}</div>
+      </section>
+      ${p.modules.length ? `<section class="pp-card"><h2>Modules</h2><div class="games">${p.modules.map((m) => card(m, 'market')).join('')}</div></section>` : ''}`;
+  }
+  $('#person').addEventListener('click', async (e) => {
+    const open = e.target.closest('[data-open]'), add = e.target.closest('[data-add]');
+    if (open) return openModule(open.dataset.open);
+    if (add) {
+      try { await api(`/api/modules/${add.dataset.add}/library`, {}); toast('Added to your library'); add.outerHTML = '<span class="badge">In your library</span>'; } catch (er) { toast(er.message, true); }
+    }
+  });
 
   return {
     start() {

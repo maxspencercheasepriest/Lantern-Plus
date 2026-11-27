@@ -235,6 +235,9 @@ export class Modules {
       reviews: mine.reduce((a, m) => a + (m.reviews || []).filter((r) => r.by !== name).length, 0),
       library: Object.keys(this.libs[name] || {}).filter((id) => !ids.has(id)).length,
       inOthers,
+      // for achievements: modules of theirs rated 4★+ by 3 or more people, and modules they've reviewed
+      acclaimed: mine.filter((m) => { const r = this.rating(m); return r.reviews >= 3 && r.stars >= 4; }).length,
+      reviewed: Object.values(this.mods).filter((m) => (m.reviews || []).some((r) => r.by === name)).length,
     };
   }
   /** Seen the latest version: the "update" note goes away. */

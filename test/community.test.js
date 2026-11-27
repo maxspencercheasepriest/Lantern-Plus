@@ -87,8 +87,8 @@ test('modules: publish, versions, library, update notes, reviews, withdraw and t
     const d = mods.detail(m.id, 'Kirsty');
     assert.deepEqual([d.stars, d.reviews.length, d.reviews.find((r) => r.by === 'Kirsty').text], [4, 2, 'Changed my mind']);
     // what counts towards the creator dice
-    assert.deepEqual(mods.creatorStats('Flick'), { published: 1, updates: 1, reviews: 2, library: 0, inOthers: 1 }, 'the author’s own copy isn’t counted');
-    assert.deepEqual(mods.creatorStats('Kirsty'), { published: 0, updates: 0, reviews: 0, library: 1, inOthers: 0 });
+    assert.deepEqual(mods.creatorStats('Flick'), { published: 1, updates: 1, reviews: 2, library: 0, inOthers: 1, acclaimed: 0, reviewed: 0 }, 'the author’s own copy isn’t counted');
+    assert.deepEqual(mods.creatorStats('Kirsty'), { published: 0, updates: 0, reviews: 0, library: 1, inOthers: 0, acclaimed: 0, reviewed: 1 });
 
     mods.withdraw(m.id);
     assert.equal(mods.market().length, 0, 'withdrawn: not in the marketplace');
