@@ -285,22 +285,22 @@ test('ACCOUNTS=1: profile photos — real pictures only, shown to signed-in peop
   assert.deepEqual((await gm.req('/api/avatars')).data.avatars, {});
 });
 
-test('ACCOUNTS=1: earned dice — the first game unlocks stone, the rest stay locked until played for', async () => {
+test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay locked until played for', async () => {
   const gm = browser('198.51.100.31');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
   const before = (await gm.req('/api/me/games')).data.dice;
-  assert.equal(before.of, 7);
+  assert.equal(before.of, 15);
   const s = gm.socket();
   try {
     const unlocks = new Promise((r) => s.once('dice:unlocks', r));
     const j = await emit(s, 'join', { room: 'thaw' });
     assert.ok(j.ok, j.error);
     const u = await unlocks;
-    assert.ok(u.locked.eldritch, 'eldritch takes 100 hours');
-    assert.ok(!u.locked.stone, 'in a game, so stone is earned');
+    assert.ok(u.locked.first, 'The First Dice takes 300 hours');
+    assert.ok(!u.locked.iron, 'in a game, so iron is earned');
     const locked = await emit(s, 'dice:style', { style: { body: '#10241a', finish: 'eldritch' } });
     assert.match(locked.error, /Eldritch isn't unlocked yet: play 100 hours/);
-    assert.equal((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'stone' } })).style.finish, 'stone');
+    assert.equal((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'iron' } })).style.finish, 'iron');
     assert.equal((await emit(s, 'dice:style', { style: { body: '#8a8a86', finish: 'pearl' } })).style.finish, 'pearl', 'the everyday finishes are always there');
   } finally { s.close(); }
   // the second time in, nothing new to announce

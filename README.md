@@ -63,17 +63,25 @@ On **Your games**, click the round picture by your name (or **Change photo**) an
 
 ### Earned dice
 
-Everyone has the everyday dice finishes (gloss, matte, metal, glass, pearl). The seven materials are earned by playing on this server, counted from your account:
+Everyone has the everyday dice finishes (gloss, matte, metal, glass, pearl). The fifteen materials are earned by playing on this server, counted from your account:
 
-| Material | Unlocks |
-|---|---|
-| Stone | when you join your first game |
-| Wood | when you're in 5 games |
-| Bone | after 5 hours at the table |
-| Gold leaf | after 10 hours |
-| Galaxy | after 25 hours |
-| Molten | after 50 hours |
-| Eldritch | after 100 hours |
+| | Material | Unlocks |
+|---|---|---|
+| 1 | Iron | when you join your first game |
+| 2 | Oak | when you're in 3 games |
+| 3 | Copper | when you're in 5 games |
+| 4 | Bone | after 5 hours at the table |
+| 5 | Garnet | 10 hours |
+| 6 | Jade | 15 hours |
+| 7 | Silver | 20 hours |
+| 8 | Obsidian | 30 hours |
+| 9 | Arcane | 40 hours |
+| 10 | Dragonbone | 50 hours |
+| 11 | Celestial | 75 hours |
+| 12 | Eldritch | 100 hours |
+| 13 | Royal | 150 hours |
+| 14 | Void | 200 hours |
+| 15 | The First Dice | 300 hours |
 
 You get a "New dice unlocked!" message at the table the moment you earn one (or next time you join, if it happened elsewhere). Locked materials show in **Dice → Your dice** with how far you've got, and your profile on **Your games** shows the next one. The ladder is `LADDER` in `addon/diceunlocks.js`. In the free desktop app, every material is unlocked.
 

@@ -3,13 +3,21 @@
 
 /** In order. `games`: games you're in (as a player or GM); `hours`: time at any table. */
 export const LADDER = [
-  { finish: 'stone', games: 1 },
-  { finish: 'wood', games: 5 },
+  { finish: 'iron', games: 1 },
+  { finish: 'oak', games: 3 },
+  { finish: 'copper', games: 5 },
   { finish: 'bone', hours: 5 },
-  { finish: 'gold', hours: 10 },
-  { finish: 'galaxy', hours: 25 },
-  { finish: 'molten', hours: 50 },
+  { finish: 'garnet', hours: 10 },
+  { finish: 'jade', hours: 15 },
+  { finish: 'silver', hours: 20 },
+  { finish: 'obsidian', hours: 30 },
+  { finish: 'arcane', hours: 40 },
+  { finish: 'dragonbone', hours: 50 },
+  { finish: 'celestial', hours: 75 },
   { finish: 'eldritch', hours: 100 },
+  { finish: 'royal', hours: 150 },
+  { finish: 'void', hours: 200 },
+  { finish: 'first', hours: 300 },
 ];
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
