@@ -533,3 +533,31 @@ test('ACCOUNTS=1: the designers on your account — your dice everywhere, sets a
     assert.equal((await emit(s, 'tokens:get', {})).tokens[0].name, 'Me', 'and your tokens are at the table too');
   } finally { s.close(); }
 });
+
+test('ACCOUNTS=1: character cards — one on your profile and your join requests, one kept with a vault character', async () => {
+  const a = browser('198.51.100.96');
+  assert.equal((await a.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  const s = a.socket();
+  let vid;
+  try {
+    assert.ok((await emit(s, 'join', { room: 'thaw' })).ok);
+    const sheet = (await emit(s, 'sheet:create', { system: 'coc7', data: { name: 'Harvey Walters', occupation: 'Journalist' } })).id;
+    vid = (await emit(s, 'vault:save', { id: sheet })).id;
+  } finally { s.close(); }
+  const full = (await a.req('/api/vault/full')).data;
+  assert.equal(full.characters.find((c) => c.id === vid).data.occupation, 'Journalist', 'the designer gets the whole sheet');
+  const image = '/uploads/00112233445566778899.png';
+  assert.equal((await a.req('/api/me/card', { image, design: {} })).status, 400, "a picture that isn't on the server");
+  fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'uploads', '00112233445566778899.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  const card = (await a.req('/api/me/card', { image, design: { theme: 'altar', layout: 'nope', tagline: 'Hi' }, character: vid })).data.card;
+  assert.deepEqual([card.name, card.system, card.design.theme, card.design.layout], ['Harvey Walters', 'coc7', 'altar', 'classic']);
+  assert.ok((await a.req(`/api/vault/${vid}/card`, { image, design: { theme: 'altar' } })).data.ok);
+  assert.equal((await a.req('/api/vault')).data.characters.find((c) => c.id === vid).card, image, 'the vault shows the card');
+  assert.equal((await a.req('/api/vault/nope/card', { image, design: {} })).status, 400);
+  const other = browser('198.51.100.97');
+  assert.equal((await other.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.deepEqual((await other.req('/api/people/Wrapper')).data.card, { image, name: 'Harvey Walters', system: 'coc7' }, 'others see it on the profile');
+  assert.equal((await a.req('/api/me/card', { clear: true })).data.card, null);
+  assert.equal((await other.req('/api/people/Wrapper')).data.card, null);
+});

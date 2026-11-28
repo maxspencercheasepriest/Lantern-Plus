@@ -428,6 +428,7 @@ function renderRequests(list) {
   const shown = list.filter((r) => r.status === 'pending' || Date.now() - (r.decided || r.at) < 14 * 864e5);
   $('.lfg-req-title').hidden = !shown.length;
   $('#lfg-requests').innerHTML = shown.map((r) => `<li data-req="${esc(r.id)}">
+    ${r.card ? `<a href="#u/${encodeURIComponent(r.name)}" class="req-card" title="${esc(r.card.name || 'Their character')}"><img src="${esc(r.card.image)}" alt=""></a>` : ''}
     <span class="grow">${miniAvatar({ name: r.name, avatar: r.avatar })}<b>${personLink(r.name)}</b> <span class="muted small">${esc(ago(r.at))}</span>${r.message ? `<br><span class="small">“${esc(r.message)}”</span>` : ''}
       ${r.profile?.bio ? `<br><span class="muted small">${esc(r.profile.bio)}</span>` : ''}
       ${r.profile?.systems?.length || r.profile?.contact || r.profile?.timezone ? `<br><span class="muted small">${[r.profile.systems?.length ? `Likes ${r.profile.systems.map((x) => esc(rulesetName(x))).join(', ')}` : '', r.profile.timezone ? esc(r.profile.timezone.replace(/_/g, ' ')) : '', r.profile.contact ? `Contact: ${esc(r.profile.contact)}` : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>

@@ -3,11 +3,11 @@
 import { renderMarkdown } from '/js/markdown.js';
 import { listingHtml, wireListings } from './lfgview.js';
 import { FINISHES } from '/shared/dicestyle.js';
-import { loadDiceDesigner, loadTokenDesigner } from './home-designers.js';
+import { loadDiceDesigner, loadTokenDesigner, loadCardDesigner } from './home-designers.js';
 
 export function initPages(k) {
   const { $, esc, api, toast, ago, rulesetName, RULESET_INFO } = k;
-  const PAGES = ['games', 'market', 'library', 'characters', 'lfg', 'account', 'events', 'dice', 'tokens'];
+  const PAGES = ['games', 'market', 'library', 'characters', 'lfg', 'account', 'events', 'dice', 'tokens', 'cards'];
   let current = 'games';
   let market = [];
 
@@ -35,11 +35,12 @@ export function initPages(k) {
       scrollTo(0, 0);
       return kind === 'b' ? loadBoard(decodeURIComponent(id)) : kind === 't' ? loadThread(id) : loadForum();
     }
+    page = page.split('?')[0]; // #cards?c=<character>
     if (!PAGES.includes(page)) page = 'games';
     current = page;
     for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === page);
     for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== page;
-    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {}, account: () => k.loadAccount?.(), events: loadEvents, dice: () => loadDiceDesigner($('#dice-designer-box'), k), tokens: () => loadTokenDesigner($('#token-designer-box'), k) })[page]();
+    ({ market: loadMarket, library: loadLibrary, characters: loadVault, lfg: loadLfg, games: () => {}, account: () => k.loadAccount?.(), events: loadEvents, dice: () => loadDiceDesigner($('#dice-designer-box'), k), tokens: () => loadTokenDesigner($('#token-designer-box'), k), cards: () => loadCardDesigner($('#card-designer-box'), k) })[page]();
   }
   addEventListener('hashchange', () => show(location.hash.slice(1)));
   for (const id of Object.keys(RULESET_INFO)) $('#market-system').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(RULESET_INFO[id].name)}</option>`);
@@ -205,11 +206,12 @@ export function initPages(k) {
     try { list = (await api('/api/vault')).characters; } catch (e) { return toast(e.message, true); }
     $('#vault-empty').hidden = list.length > 0;
     $('#vault').innerHTML = list.map((c) => `<article class="vault-card" data-char="${esc(c.id)}">
-      <div class="vault-pic" ${c.portrait ? `style="background-image:url('${esc(c.portrait)}')"` : ''}>${c.portrait ? '' : esc((c.name[0] || '?').toUpperCase())}</div>
+      <div class="vault-pic${c.card ? ' is-card' : ''}" ${c.card || c.portrait ? `style="background-image:url('${esc(c.card || c.portrait)}')"` : ''}>${c.card || c.portrait ? '' : esc((c.name[0] || '?').toUpperCase())}</div>
       <div class="grow">
         <h3>${esc(c.name)}</h3>
         <p class="muted small">${esc(rulesetName(c.system))}${c.from?.title ? ` · from ${esc(c.from.title)}` : ''} · saved ${esc(ago(c.saved))}</p>
       </div>
+      <a class="btn ghost" href="#cards?c=${encodeURIComponent(c.id)}">🃏 Card</a>
       <button class="btn ghost" data-rename>Rename</button>
       <button class="btn ghost danger" data-delete>Delete</button>
     </article>`).join('');
@@ -434,6 +436,7 @@ export function initPages(k) {
             <span class="pp-follows"><b>${p.followers}</b> follower${p.followers === 1 ? '' : 's'} · <b>${p.following}</b> following</span>
           </div>
         </div>
+      ${p.card ? `<figure class="pp-showcard"><img src="${esc(p.card.image)}" alt="${esc(p.card.name || 'Their character')}"><figcaption class="muted small">${esc(p.card.name || '')}${p.card.system ? ` · ${esc(rulesetName(p.card.system))}` : ''}</figcaption></figure>` : p.you ? '<p class="muted small pp-cardhint">Put a character card here from <a href="#cards">Character cards</a>.</p>' : ''}
       </div>
       <div class="pp-grid">
         <div class="pp-stat"><b>${esc(hours)}</b><span>at the table</span></div>

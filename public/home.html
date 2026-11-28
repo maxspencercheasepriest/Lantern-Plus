@@ -77,6 +77,7 @@
           <a role="menuitem" href="#account" id="menu-account">👤 Account</a>
           <a role="menuitem" href="#dice" id="menu-dice">🎲 Dice designer</a>
           <a role="menuitem" href="#tokens" id="menu-tokens">🪙 Token designer</a>
+          <a role="menuitem" href="#cards" id="menu-cards">🃏 Character cards</a>
           <label role="menuitem" class="menu-file">📷 Change photo<input type="file" id="me-photo" accept="image/*" hidden></label>
           <button type="button" role="menuitem" data-menu="password">🔑 Change password</button>
           <button type="button" role="menuitem" id="btn-admin" hidden>👥 People</button>
@@ -200,6 +201,12 @@
       <div class="page-head"><h1>Token designer</h1></div>
       <p class="muted">Make tokens from your pictures: a rim in any material you’ve unlocked, trim, a glow and a name plate.</p>
       <div id="token-designer-box" class="designer-box"></div>
+    </main>
+    <main class="dash-main page designer-page" data-pagebox="cards" hidden>
+      <div class="page-head"><h1>Character cards</h1></div>
+      <p class="muted" id="cards-note">A trading card for any character in your vault. Put one on your profile — it goes with your requests to join games too.</p>
+      <div id="card-now" class="card-now" hidden></div>
+      <div id="card-designer-box" class="designer-box"></div>
     </main>
 
     <!-- your account -->

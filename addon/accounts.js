@@ -181,6 +181,8 @@ export class Accounts {
   setDiceDefault(name, style) { const u = this.user(name); if (!u) return; if (style) u.diceDefault = style; else delete u.diceDefault; this.save(); }
   /** The look of Your games: artwork either side of the page (public/js/themes.js). */
   setTheme(name, theme) { const u = this.user(name); if (!u) return; if (theme && theme !== 'none') u.theme = theme; else delete u.theme; this.save(); }
+  /** The character card on your profile ({ image, design, name, system }, checked by routes.js), or null for none. */
+  setCard(name, card) { const u = this.user(name); if (!u) return; if (card) u.card = card; else delete u.card; this.save(); }
   /** Your tokens from the token designer (cleaned by the core's tokenstyle.js before they get here). */
   setTokens(name, list) { const u = this.user(name); if (!u) return; u.tokens = Array.isArray(list) ? list.slice(0, 40) : []; this.save(); }
   /** Everyone's photo, by name: for the table and the people lists. */

@@ -334,3 +334,17 @@ body.home .dash, body.home #gate { position: relative; z-index: 1; }
 .theme-pick button b { font-size: 14px; }
 .theme-pick button span { font-size: 11px; color: var(--muted); }
 .theme-pick button.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
+
+/* ---------- character cards (the Character cards page, profiles, join requests) ---------- */
+.card-now { display: flex; gap: 14px; align-items: center; padding: 10px 12px; margin: 0 0 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); }
+.card-now img { width: 72px; border-radius: 6px; box-shadow: 0 4px 14px #0008; }
+.card-now div { display: grid; gap: 4px; justify-items: start; }
+.pp-showcard { margin: 0 0 0 auto; width: 170px; flex: none; text-align: center; }
+.pp-showcard img { width: 100%; border-radius: 12px; box-shadow: 0 10px 30px #000a; transform: rotate(1.5deg); transition: transform .3s; }
+.pp-showcard img:hover { transform: rotate(0) scale(1.03); }
+.pp-showcard figcaption { margin-top: 8px; }
+@media (max-width: 640px) { .pp-head:has(.pp-showcard) { flex-wrap: wrap; } .pp-showcard { margin: 0 auto; width: 180px; } }
+.vault-pic.is-card { border-radius: 6px; width: 40px; height: 56px; background-position: center top; }
+.req-card img { width: 46px; border-radius: 4px; display: block; box-shadow: 0 2px 8px #0008; }
+#lfg-requests li { gap: 10px; }
+.pp-cardhint { margin-left: auto; max-width: 180px; }

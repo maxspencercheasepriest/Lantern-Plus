@@ -362,6 +362,15 @@ export class Vault {
     this.store.save();
     return true;
   }
+  /** Keep a card (from the card designer: { image, design }, already checked) with a character, or null to drop it. */
+  setCard(user, id, card) {
+    const c = this.get(user, id);
+    if (!c) throw new Error('No such character');
+    c.data = c.data && typeof c.data === 'object' ? c.data : {};
+    if (card) c.data.card = card; else delete c.data.card;
+    this.store.save();
+    return c;
+  }
   rename(user, id, name) {
     const c = this.get(user, id);
     if (!c) throw new Error('No such character');

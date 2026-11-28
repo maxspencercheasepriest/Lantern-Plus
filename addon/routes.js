@@ -20,6 +20,8 @@ const coreShared = (f) => [path.join(HERE_R, '..', '..', 'shared', f), path.join
 const DS = await import(pathToFileURL(coreShared('dicestyle.js')).href);
 const TS = await import(pathToFileURL(coreShared('tokenstyle.js')).href);
 const TH = await import(pathToFileURL(coreShared('themes.js')).href);
+const CARDS = await import(pathToFileURL(coreShared('cards.js')).href);
+const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
 export function mountRoutes(core, plus) {
   const {
@@ -358,7 +360,7 @@ export function mountRoutes(core, plus) {
     });
 
   // ----- character vault -----
-  app.get('/api/vault', signedIn, (req, res) => res.json({ characters: vault.list(req.user.name).map(({ data, ...c }) => ({ ...c, portrait: typeof data?.portrait === 'string' && /^\/uploads\//.test(data.portrait) ? data.portrait : '' })) }));
+  app.get('/api/vault', signedIn, (req, res) => res.json({ characters: vault.list(req.user.name).map(({ data, ...c }) => ({ ...c, portrait: typeof data?.portrait === 'string' && /^\/uploads\//.test(data.portrait) ? data.portrait : '', card: typeof data?.card?.image === 'string' && /^\/uploads\//.test(data.card.image) ? data.card.image : '' })) }));
   app.post('/api/vault/:id/delete', ...body, signedIn, (req, res) => res.json({ ok: vault.remove(req.user.name, req.params.id) }));
   app.post('/api/vault/:id/rename', ...body, signedIn, (req, res) => { try { res.json({ character: vault.rename(req.user.name, req.params.id, req.body?.name) }); } catch (e) { fail400(res, e); } });
 
@@ -402,7 +404,7 @@ export function mountRoutes(core, plus) {
     res.json({ listing: lfg.get(room), defaults: { blurb: normalPage(saved?.page).description.slice(0, 2000) }, requests: lfg.requestsFor(room).filter((r) => r.status !== 'withdrawn').map((r) => {
       // the asker's details from their account page, so the GM knows a little about them
       const u = accounts.user(r.name);
-      return { ...r, avatar: u?.avatar || null, profile: u?.profile || null };
+      return { ...r, avatar: u?.avatar || null, profile: u?.profile || null, card: u?.card ? { image: u.card.image, name: u.card.name || '' } : null };
     }) });
   });
   app.post('/api/games/:room/lfg', ...body, ...manager, (req, res) => {
@@ -695,6 +697,7 @@ export function mountRoutes(core, plus) {
       streak: streakOf(u.weekMs),
       followers: accounts.followersOf(u.name).length, following: Object.keys(u.follows || {}).length,
       youFollow: !!req.user.follows?.[u.name],
+      card: u.card ? { image: u.card.image, name: u.card.name || '', system: u.card.system || '' } : null,
       you: u.name === req.user.name,
     });
   });
@@ -797,6 +800,35 @@ export function mountRoutes(core, plus) {
     const tokens = TS.cleanTokenLib(req.body?.tokens);
     accounts.setTokens(req.user.name, tokens);
     res.json({ tokens });
+  });
+
+  // ----- character cards (the core's card designer, on the Character cards page) -----
+  const CARD_PIC = /^\/uploads\/[a-f0-9]{16,40}\.png$/;
+  /** A card from the browser, made safe: { image, design }, or null if the picture isn't one of ours. */
+  const cleanCard = (x) => {
+    const image = typeof x?.image === 'string' && CARD_PIC.test(x.image) && fs.existsSync(path.join(UPLOAD_DIR, path.basename(x.image))) ? x.image : null;
+    return image ? { image, design: CARDS.cleanCardDesign(x.design) } : null;
+  };
+  // your vault characters with their sheets, for the designer
+  app.get('/api/vault/full', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ characters: vault.list(req.user.name), card: req.user.card || null }));
+  app.post('/api/vault/:id/card', ...body, signedIn, (req, res) => {
+    const card = req.body?.clear ? null : cleanCard(req.body);
+    if (!card && !req.body?.clear) return res.status(400).json({ error: "That card didn't save — try again" });
+    try {
+      const c = vault.setCard(req.user.name, req.params.id, card);
+      if (req.user.card?.character === c.id && card) accounts.setCard(req.user.name, { ...req.user.card, ...card, name: c.name, system: c.system });
+      res.json({ ok: true });
+    } catch (e) { fail400(res, e); }
+  });
+  // the card on your profile and your requests to join games
+  app.post('/api/me/card', ...body, signedIn, (req, res) => {
+    if (req.body?.clear) { accounts.setCard(req.user.name, null); return res.json({ card: null }); }
+    const card = cleanCard(req.body);
+    if (!card) return res.status(400).json({ error: "That card didn't save — try again" });
+    const c = req.body?.character ? vault.get(req.user.name, String(req.body.character)) : null;
+    const full = { ...card, name: clip(c?.name, 80), system: clip(c?.system, 20), character: c?.id || null, at: Date.now() };
+    accounts.setCard(req.user.name, full);
+    res.json({ card: full });
   });
 
   app.get('/api/avatars', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ avatars: accounts.avatars() }));
