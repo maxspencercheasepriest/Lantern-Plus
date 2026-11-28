@@ -5,6 +5,7 @@
 // The core calls the hooks below (see the `addon` notes in core/server.js): setup() mounts routes and pages,
 // join() says who someone is from their login, socket() adds the vault's socket events, playTime() counts
 // time at the table onto accounts, stop() shuts the backups and the temporary address down.
+import { ServerPlugins } from './serverplugins.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,7 +39,15 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  * (start.mjs); left out for a plain `npm start` with logins.
  */
 export function lanternPlus(opts = {}) {
-  let accounts, modules, vault, lfg, forum, schedule, stopBackups, quickTunnel, coreRef;
+  let accounts, modules, vault, lfg, forum, schedule, stopBackups, quickTunnel, coreRef, serverPlugins;
+  /** A game's name for messages: its campaign page title, or its id. */
+  const titleOf = (room) => {
+    let r = coreRef?.rooms?.get(room);
+    if (!r) { try { r = JSON.parse(fs.readFileSync(path.join(coreRef.ROOMS_DIR, `${room}.json`), 'utf8')); } catch { r = null; } }
+    return (r && coreRef.normalPage(r.page).title) || room;
+  };
+  /** Tell the server plugins (Discord…) something happened. */
+  const tell = (event, data) => { try { serverPlugins?.emit(event, data); } catch { /* never the table's problem */ } };
   const wrapups = new Map(); // room → the open end-of-session vote
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
   const progressOf = (u) => {
@@ -58,6 +67,7 @@ export function lanternPlus(opts = {}) {
     if (!fresh.length) return;
     accounts.setDiceSeen(name, seen);
     for (const s of atTable) s.emit('dice:unlocks', { locked: p.locked, next: p.next, fresh });
+    tell('dice', { name, finishes: fresh });
   };
   /**
    * Someone's games as achievements see them: [{ room, ruleset, sessions, gm, players }], from each game's record of
@@ -101,6 +111,7 @@ export function lanternPlus(opts = {}) {
     const { fresh } = achievementsOf(u);
     if (!fresh.length) return;
     const list = fresh.map((id) => ACHIEVEMENTS.find((a) => a.id === id)).map(({ id, icon, name: n, text }) => ({ id, icon, name: n, text }));
+    for (const a of list) tell('achievement', { name, icon: a.icon, title: a.name, text: a.text });
     for (const s of coreRef?.io?.sockets?.sockets?.values?.() || []) if (s.data?.name === name) s.emit('plus:achievement', list);
   };
 
@@ -119,6 +130,9 @@ export function lanternPlus(opts = {}) {
       lfg = new Lfg(DATA_DIR);
       forum = new Forum(DATA_DIR);
       schedule = new Schedule(DATA_DIR);
+      // server plugins (Discord…): admins install and switch them on in the People window
+      serverPlugins = new ServerPlugins({ dataDir: DATA_DIR, builtins: [path.join(HERE, 'server-plugins', 'discord')], log, version: PLUS_VERSION });
+      serverPlugins.start().catch((e) => log('Server plugins:', e.message));
       const SE = opts.serverEdition;
       if (SE && SE.backupDays !== 0) stopBackups = startBackups(DATA_DIR, { keep: SE.backupDays ?? 14, log });
       if (SE?.quickTunnel) quickTunnel = keepQuickTunnel({ port: core.PORT, dataDir: DATA_DIR, log, tunnel: coreTunnel() });
@@ -133,7 +147,7 @@ export function lanternPlus(opts = {}) {
           res.type('html').set('Cache-Control', 'no-cache').send(core.stampPage ? core.stampPage(html) : html);
         });
       }
-      mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
+      mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf, serverPlugins, tell, titleOf });
     },
 
     /** Who's joining: from their login, and only into a game that's theirs. */
@@ -142,6 +156,7 @@ export function lanternPlus(opts = {}) {
       if (!u) return { error: 'Log in first' };
       const role = accounts.roleIn(u.name, room);
       if (!role) return { error: "You're not in that game — ask its GM for an invite link" };
+      tell('join', { name: u.name, room, title: titleOf(room), isGM: role === 'gm' });
       return { name: u.name, isGM: role === 'gm' };
     },
 
@@ -154,7 +169,8 @@ export function lanternPlus(opts = {}) {
     },
 
     /** Every roll at the table: into the roller's dice stats, then any achievements it earns (a first natural 20…). */
-    rolled({ name, result }) {
+    rolled({ name, room, result, label, secret }) {
+      if (result && !secret) tell('roll', { name, room, title: titleOf(room), label: label || '', expr: result.expr, total: result.total, flags: result.flags || [] });
       if (!accounts?.user(name) || !result) return;
       accounts.addRoll(name, result);
       announceAchievements(name);
@@ -208,6 +224,7 @@ export function lanternPlus(opts = {}) {
           core.sendPage(r); core.save(r);
         }
         for (const s of r.sockets) s.emit('plus:wrapup:result', { id: w.id, ...res, dice });
+        if (res.voters) tell('wrapup', { room: r.id, title: titleOf(r.id), text: resultsText(res, dice) });
         for (const n of new Set([...w.players, ...res.kudos.map((k) => k.to)])) announceAchievements(n);
       };
       socket.on('plus:wrapup:start', guard((p, ack) => {
@@ -263,6 +280,6 @@ export function lanternPlus(opts = {}) {
       }));
     },
 
-    stop() { stopBackups?.(); quickTunnel?.stop(); forum?.flush(); },
+    stop() { stopBackups?.(); quickTunnel?.stop(); forum?.flush(); serverPlugins?.stop(); },
   };
 }

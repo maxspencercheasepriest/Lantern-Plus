@@ -730,7 +730,77 @@ $('#password-form').onsubmit = async (e) => {
 };
 
 // ---------- admin: people ----------
-$('#btn-admin').onclick = async () => { $('#admin-error').textContent = ''; await renderAdmin(); renderServer(); $('#dlg-admin').showModal(); };
+$('#btn-admin').onclick = async () => { $('#admin-error').textContent = ''; await renderAdmin(); renderServer(); renderPlugins(); $('#dlg-admin').showModal(); };
+
+// ---------- server plugins (People window): Discord and friends ----------
+let splugins = [];
+async function renderPlugins(data) {
+  const box = $('#splugins');
+  if (!data) { try { data = await api('/api/admin/plugins'); } catch { $('#plugins-section').hidden = true; return; } }
+  splugins = data.plugins;
+  $('#plugins-section').hidden = false;
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  const input = (p, s) => {
+    const v = p.values[s.key];
+    const name = `${esc(p.id)}:${esc(s.key)}`;
+    if (s.type === 'check') return `<label class="check sp-check"><input type="checkbox" name="${name}" ${v ? 'checked' : ''}> ${esc(s.label)}</label>`;
+    const field = s.type === 'select' ? `<select name="${name}">${s.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : `<input name="${name}" type="${s.type === 'secret' ? 'password' : s.type === 'url' ? 'url' : 'text'}" value="${s.type === 'secret' ? '' : esc(v)}" placeholder="${s.type === 'secret' ? (v ? 'Saved — paste a new one to change it' : '') : ''}" autocomplete="off">`;
+    return `<label class="sp-field">${esc(s.label)}${field}${s.help ? `<span class="muted small">${esc(s.help)}</span>` : ''}</label>`;
+  };
+  box.innerHTML = splugins.length ? splugins.map((p) => `<form class="sp-item${p.enabled ? ' on' : ''}" data-sp="${esc(p.id)}">
+      <div class="sp-head">
+        <label class="check"><input type="checkbox" data-sp-on ${p.enabled ? 'checked' : ''}> <b>${esc(p.name)}</b></label>
+        <span class="muted small">${esc(p.version)}${p.builtin ? ' · built in' : p.author ? ` · by ${esc(p.author)}` : ''}</span>
+        <span class="grow"></span>
+        ${p.enabled ? `<span class="small ${p.status.error || p.status.lastError ? 'error' : 'muted'}">${esc(p.status.error || (p.status.lastError ? `Last problem: ${p.status.lastError}` : p.status.lastAt ? `Last sent ${ago(p.status.lastAt)}` : 'Running'))}</span>` : ''}
+      </div>
+      <p class="muted small">${esc(p.about)}</p>
+      ${p.settings.length ? `<div class="sp-fields">${p.settings.map((s) => input(p, s)).join('')}</div>` : ''}
+      <div class="row-btns">
+        ${p.settings.length ? '<button class="btn small-btn" type="submit">Save</button>' : ''}
+        ${p.enabled ? '<button class="btn ghost small-btn" type="button" data-sp-test>Send a test</button>' : ''}
+        ${p.builtin ? '' : '<button class="btn ghost small-btn danger" type="button" data-sp-remove>Remove</button>'}
+      </div>
+    </form>`).join('') : '<p class="muted small">None yet.</p>';
+}
+$('#splugins').addEventListener('change', async (e) => {
+  if (!e.target.matches('[data-sp-on]')) return;
+  const id = e.target.closest('[data-sp]').dataset.sp;
+  try { renderPlugins(await api(`/api/admin/plugins/${encodeURIComponent(id)}`, { enabled: e.target.checked })); toast(e.target.checked ? 'Switched on' : 'Switched off'); } catch (er) { toast(er.message, true); e.target.checked = !e.target.checked; }
+});
+$('#splugins').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, id = f.dataset.sp, p = splugins.find((x) => x.id === id);
+  const settings = {};
+  for (const s of p.settings) { const el = f.elements[`${id}:${s.key}`]; settings[s.key] = s.type === 'check' ? el.checked : el.value; }
+  try { renderPlugins(await api(`/api/admin/plugins/${encodeURIComponent(id)}`, { settings })); toast('Saved'); } catch (er) { toast(er.message, true); }
+});
+$('#splugins').addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-sp]');
+  if (!f) return;
+  const id = f.dataset.sp;
+  if (e.target.closest('[data-sp-test]')) {
+    e.target.disabled = true;
+    try { await api(`/api/admin/plugins/${encodeURIComponent(id)}/test`, {}); toast('Sent — have a look'); } catch (er) { toast(er.message, true); } finally { e.target.disabled = false; renderPlugins(); }
+  } else if (e.target.closest('[data-sp-remove]')) {
+    if (!confirm('Remove this server plugin?')) return;
+    try { renderPlugins(await api(`/api/admin/plugins/${encodeURIComponent(id)}/remove`, {})); } catch (er) { toast(er.message, true); }
+  }
+});
+$('#splugin-file').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch('/api/admin/plugins', { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "That plugin didn't install");
+    renderPlugins(d); toast(`${d.installed} installed: switch it on to start it`);
+  } catch (er) { toast(er.message, true); }
+};
 
 // ---------- admin: the server itself (Lantern Server only): version, updates, backups ----------
 let serverInfo = null;

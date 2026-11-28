@@ -348,3 +348,15 @@ body.home .dash, body.home #gate { position: relative; z-index: 1; }
 .req-card img { width: 46px; border-radius: 4px; display: block; box-shadow: 0 2px 8px #0008; }
 #lfg-requests li { gap: 10px; }
 .pp-cardhint { margin-left: auto; max-width: 180px; }
+
+/* ---------- server plugins (People window) ---------- */
+.sp-item { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); }
+.sp-item.on { border-color: color-mix(in srgb, var(--amber) 55%, transparent); }
+.sp-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sp-item > p { margin: 6px 0; }
+.sp-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 8px 0; }
+.sp-field { display: grid; gap: 3px; font-size: 13px; grid-column: 1 / -1; }
+.sp-check { font-size: 13px; }
+@media (max-width: 640px) { .sp-fields { grid-template-columns: 1fr; } }
+.plugin-mark { font-size: 54px; filter: drop-shadow(0 4px 10px #0008); } .mod-use select { max-width: 220px; }
+.mod-cover.plugin { display: grid; place-items: center; height: 140px; }

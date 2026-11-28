@@ -183,6 +183,31 @@ export class Modules {
     this.store.save();
     return m;
   }
+  // ---------- game plugins in the marketplace (the core's plugins: a .zip with a plugin.json) ----------
+  /** The plugin this person already published with this plugin id, if any (a new version goes onto it). */
+  fromPlugin(author, pluginId) { return Object.values(this.mods).find((m) => m.kind === 'plugin' && m.author === author && m.plugin?.id === pluginId && !m.origin) || null; }
+  pluginPath(m) { return path.join(this.dir, m.id, `v${m.version}.zip`); }
+  /** Publish a game plugin (zip: a Buffer of its files; manifest: the core's cleaned plugin.json). */
+  publishPlugin({ author, manifest, zip, description = '', visibility = 'private', shareOk = false }) {
+    if (!VIS.includes(visibility)) throw new Error('Pick public or private');
+    if (visibility === 'public' && !shareOk) throw new Error('Tick the box to say this is yours to share, or publish it as private');
+    let m = this.fromPlugin(author, manifest.id);
+    const now = Date.now();
+    if (m) { try { fs.rmSync(this.pluginPath(m), { force: true }); } catch { /* already gone */ } m.version += 1; }
+    else { m = { id: newId(), kind: 'plugin', room: '', author, published: now, version: 1, reviews: [] }; this.mods[m.id] = m; }
+    Object.assign(m, {
+      title: clip(manifest.name, 80), description: clip(description || manifest.about, 4000), ruleset: '', visibility,
+      shareOk: visibility === 'public' && !!shareOk, cover: m.cover || '', pdfs: [],
+      plugin: { id: manifest.id, version: manifest.version, licence: clip(manifest.licence, 120), has: { system: !!manifest.system, rolls: Object.keys(manifest.rolls || {}).length + (manifest.quickRolls || []).length, rules: manifest.rules?.length || 0, stamps: manifest.stamps?.length || 0, panels: manifest.panels?.length || 0 } },
+      contents: {}, size: zip.length, updated: now, withdrawn: false,
+    });
+    fs.mkdirSync(path.dirname(this.pluginPath(m)), { recursive: true });
+    fs.writeFileSync(this.pluginPath(m), zip);
+    this.addToLibrary(author, m.id);
+    this.store.save();
+    return m;
+  }
+
   /** Stop offering it; anyone who added it keeps it in their library. */
   withdraw(id, on = true) {
     const m = this.get(id);
@@ -270,6 +295,7 @@ export class Modules {
     const m = this.get(id);
     if (!m) throw new Error('No such module');
     if (m.visibility !== 'public') throw new Error('Only public modules can be exported');
+    if (m.kind === 'plugin') throw new Error('A plugin is downloaded as its .zip');
     const snap = this.snapshot(id);
     const files = assetsOf(snap).map((f) => ({ name: `uploads/${f}`, file: path.join(this.uploadsDir, f) }));
     const docs = [];

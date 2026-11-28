@@ -1,0 +1,20 @@
+{
+  "kind": "server",
+  "id": "discord",
+  "name": "Discord",
+  "version": "1.0",
+  "author": "Lantern",
+  "about": "Posts to your group's Discord channel: when a table opens, when the next session is set, the session awards, new events and modules, and (if you like) big rolls and achievements. In Discord: the channel's settings ▸ Integrations ▸ Webhooks ▸ New Webhook ▸ Copy Webhook URL, then paste it here.",
+  "settings": [
+    { "key": "webhook", "label": "Webhook address", "type": "secret", "help": "From Discord: channel settings ▸ Integrations ▸ Webhooks. Starts https://discord.com/api/webhooks/" },
+    { "key": "address", "label": "Your Lantern's address, for links", "type": "url", "help": "e.g. https://lanternrpg.party — leave blank for no links" },
+    { "key": "tables", "label": "When a table opens (the first person in after 3 hours)", "type": "check", "default": true },
+    { "key": "sessions", "label": "When the next session is set from a date poll", "type": "check", "default": true },
+    { "key": "awards", "label": "Session awards (the end-of-session vote)", "type": "check", "default": true },
+    { "key": "events", "label": "New events to sign up for", "type": "check", "default": true },
+    { "key": "modules", "label": "New modules in the marketplace", "type": "check", "default": true },
+    { "key": "threads", "label": "New forum threads", "type": "check", "default": false },
+    { "key": "rolls", "label": "Big rolls (natural 20s and 1s, crits and fumbles)", "type": "check", "default": false },
+    { "key": "achievements", "label": "Achievements", "type": "check", "default": false }
+  ]
+}

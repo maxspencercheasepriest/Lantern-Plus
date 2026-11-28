@@ -561,3 +561,33 @@ test('ACCOUNTS=1: character cards — one on your profile and your join requests
   assert.equal((await a.req('/api/me/card', { clear: true })).data.card, null);
   assert.equal((await other.req('/api/people/Wrapper')).data.card, null);
 });
+
+test('ACCOUNTS=1: game plugins in the marketplace — publish from a table, turn on in another game, download', async () => {
+  const a = browser('198.51.100.98');
+  assert.equal((await a.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await a.req('/api/games', { room: 'plugged-two' })).status, 200);
+  const s = a.socket();
+  let key;
+  try {
+    const j = await emit(s, 'join', { room: 'thaw' });
+    const zip = await (await fetch(`${URL}/api/plugins/example.zip`)).arrayBuffer();
+    const fd = new FormData();
+    fd.append('file', new Blob([zip], { type: 'application/zip' }), 'hearth.zip');
+    key = (await (await fetch(`${URL}/api/plugins`, { method: 'POST', body: fd, headers: { 'x-upload-token': j.uploadToken } })).json()).key;
+  } finally { s.close(); }
+  assert.match((await a.req('/api/plugins/publish', { key, visibility: 'public' })).data.error, /yours to share/);
+  const m = (await a.req('/api/plugins/publish', { key, visibility: 'public', shareOk: true })).data.module;
+  assert.deepEqual([m.kind, m.title, m.plugin.id, m.plugin.has.system], ['plugin', 'Hearth & Hazard', 'hearth', true]);
+  assert.equal((await a.req('/api/plugins/publish', { key, visibility: 'public', shareOk: true })).data.module.version, 2, 'publishing again is a new version');
+  assert.ok((await a.req('/api/modules/' + m.id + '/use')).data.games.some((g) => g.room === 'plugged-two'));
+  const used = (await a.req(`/api/modules/${m.id}/use`, { room: 'plugged-two' })).data;
+  assert.equal(used.key, key);
+  assert.match(used.ruleset, /^p:/);
+  assert.match((await a.req(`/api/modules/${m.id}/use`, { room: 'nope' })).data.error, /games you run/);
+  const dl = await a.req(`/api/modules/${m.id}/export`);
+  assert.equal(dl.status, 200);
+  // someone else can't take the id
+  const b = browser('198.51.100.99');
+  assert.equal((await b.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  assert.ok((await b.req('/api/plugins/publish', { key, visibility: 'private' })).data.error);
+});

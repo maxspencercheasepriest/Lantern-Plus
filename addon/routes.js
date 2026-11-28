@@ -13,6 +13,7 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard } from './forum.js';
 import { pollScores } from './schedule.js';
 import { streakOf } from './seasons.js';
+import { EVENTS as SP_EVENTS } from './serverplugins.js';
 
 const HERE_R = path.dirname(fileURLToPath(import.meta.url));
 // the core's dice and token designs (shared/), next to its server.js: app/ in a package, core/ in this repo
@@ -28,7 +29,7 @@ export function mountRoutes(core, plus) {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf } = plus;
+  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {} } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -241,6 +242,7 @@ export function mountRoutes(core, plus) {
   function startFromModule(moduleId, id, title, user) {
     const m = modules.get(moduleId);
     if (!m || !modules.inLibrary(user.name, moduleId)) throw new Error('Add that module to your library first');
+    if (m.kind === 'plugin') throw new Error('That’s a game plugin: turn it on in one of your games instead');
     const snap = modules.snapshot(moduleId);
     const game = gameFromModule(snap, { id, title, gm: user.name });
     game.page = { ...normalPage(game.page), title: title || game.page.title };
@@ -330,14 +332,50 @@ export function mountRoutes(core, plus) {
       });
       log(`  ${req.user.name} published "${m.title}" (version ${m.version}, ${m.visibility})`);
       res.json({ module: modules.card(m, req.user.name) });
+      if (m.visibility === 'public' && m.version === 1) tell('module', { id: m.id, title: m.title, author: m.author });
       announceDice(m.author); announceAchievements(m.author); // dice and achievements: publishing and updates count
     } catch (e) { fail400(res, e); }
   });
+  // ----- game plugins in the marketplace: publish one from a table's Library ▸ Plugins; turn one on in your game -----
+  const gamesYouRun = (u) => Object.entries(u.games || {}).filter(([, role]) => role === 'gm').map(([room]) => ({ room, title: titleOf(room) }));
+  app.post('/api/plugins/publish', ...body, signedIn, (req, res) => {
+    try {
+      if (!gamesYouRun(req.user).length) throw new Error('Only GMs can publish plugins');
+      const gp = core.gamePlugins;
+      const p = gp?.get(String(req.body?.key || ''));
+      if (!p) throw new Error('That plugin isn’t on this server');
+      const other = Object.values(modules.mods).find((m) => m.kind === 'plugin' && m.plugin?.id === p.manifest.id && m.author !== req.user.name && !m.origin && !m.withdrawn);
+      if (other) throw new Error(`${other.author} has already published a plugin called “${p.manifest.id}”: change the id in its plugin.json`);
+      const m = modules.publishPlugin({ author: req.user.name, manifest: p.manifest, zip: gp.zip(p.key), description: req.body?.description, visibility: req.body?.visibility, shareOk: !!req.body?.shareOk });
+      log(`  ${req.user.name} published the plugin "${m.title}" (version ${m.version}, ${m.visibility})`);
+      if (m.visibility === 'public' && m.version === 1) tell('module', { id: m.id, title: m.title, author: m.author });
+      res.json({ module: modules.card(m, req.user.name) });
+      announceDice(m.author); announceAchievements(m.author);
+    } catch (e) { fail400(res, e); }
+  });
+  app.get('/api/modules/:id/use', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ games: gamesYouRun(req.user) }));
+  app.post('/api/modules/:id/use', ...body, signedIn, (req, res) => {
+    const m = mod(req, res); if (!m) return;
+    try {
+      if (m.kind !== 'plugin') throw new Error('That isn’t a plugin');
+      if (!modules.inLibrary(req.user.name, m.id) && !mine(req, m)) throw new Error('Add it to your library first');
+      const room = String(req.body?.room || '');
+      if (accounts.roleIn(req.user.name, room) !== 'gm') throw new Error('Pick one of the games you run');
+      const p = core.gamePlugins.install(fs.readFileSync(modules.pluginPath(m)), req.user.name);
+      core.gamePlugins.enable(room, p.key);
+      modules.seen(req.user.name, m.id);
+      res.json({ key: p.key, ruleset: p.manifest.system ? `p:${p.key}` : null, title: titleOf(room) });
+    } catch (e) { fail400(res, e); }
+  });
+
   // export: a .lantern file to give to another Lantern server
   app.get('/api/modules/:id/export', signedIn, async (req, res) => {
     const m = mod(req, res); if (!m) return;
     if (m.visibility !== 'public') return res.status(403).json({ error: 'Private modules stay on this server' });
     if (!modules.inLibrary(req.user.name, m.id) && !mine(req, m)) return res.status(403).json({ error: 'Add it to your library first' });
+    if (m.kind === 'plugin') { // a plugin goes out as its own .zip, to open at any Lantern's Library ▸ Plugins
+      return res.set('Content-Disposition', `attachment; filename="${(m.plugin?.id || 'plugin').replace(/[^\w-]/g, '')}-${String(m.plugin?.version || m.version).replace(/[^\w.-]/g, '')}.zip"`).type('application/zip').sendFile(modules.pluginPath(m));
+    }
     const tmpDir = path.join(DATA_DIR, 'tmp');
     fs.mkdirSync(tmpDir, { recursive: true });
     const out = path.join(tmpDir, `export-${m.id}-${Date.now()}.lantern`);
@@ -540,6 +578,7 @@ export function mountRoutes(core, plus) {
       const room = getRoom(req.params.room);
       room.page = { ...normalPage(room.page), nextSession: p.chosen };
       sendPage(room); save(room);
+      tell('nextSession', { room: req.params.room, title: titleOf(req.params.room), at: p.chosen });
       res.json({ poll: pollFor(req.params.room, req.user.name), nextSession: p.chosen });
     } catch (e) { fail400(res, e); }
   });
@@ -558,7 +597,11 @@ export function mountRoutes(core, plus) {
   };
   app.get('/api/events', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ events: schedule.upcoming().map((e) => eventOut(e, req.user.name)) }));
   app.post('/api/events', ...body, signedIn, (req, res) => {
-    try { res.json({ event: eventOut(schedule.createEvent(req.user.name, req.body || {}), req.user.name) }); } catch (e) { fail400(res, e); }
+    try {
+      const e = schedule.createEvent(req.user.name, req.body || {});
+      tell('event', { id: e.id, title: e.title, at: e.at, by: e.by, seats: e.seats });
+      res.json({ event: eventOut(e, req.user.name) });
+    } catch (e) { fail400(res, e); }
   });
   app.post('/api/events/:id', ...body, signedIn, (req, res) => {
     const e = eventOk(req, res); if (!e) return;
@@ -634,7 +677,11 @@ export function mountRoutes(core, plus) {
   });
   app.post('/api/forum/b/:board', ...body, signedIn, (req, res) => {
     const board = boardOk(req, res); if (!board) return;
-    try { const t = forum.create(board, req.user.name, req.body?.title, req.body?.text); res.json({ thread: t.id }); } catch (e) { fail400(res, e); }
+    try {
+      const t = forum.create(board, req.user.name, req.body?.title, req.body?.text);
+      if (!String(board).startsWith('game:')) tell('thread', { id: t.id, board, title: t.title, by: req.user.name }); // games' own boards stay private
+      res.json({ thread: t.id });
+    } catch (e) { fail400(res, e); }
   });
   app.get('/api/forum/t/:id', signedIn, (req, res) => {
     const t = threadOk(req, res); if (!t) return;
@@ -830,6 +877,31 @@ export function mountRoutes(core, plus) {
     accounts.setCard(req.user.name, full);
     res.json({ card: full });
   });
+
+  // ----- server plugins (serverplugins.js): admins only, since they run on the server -----
+  if (serverPlugins) {
+    const pluginZip = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+    const pluginList = () => ({ plugins: serverPlugins.list(), events: SP_EVENTS });
+    app.get('/api/admin/plugins', ...adminOnly, (req, res) => res.set('Cache-Control', 'no-cache').json(pluginList()));
+    app.post('/api/admin/plugins', ...adminOnly, (req, res, next) => pluginZip.single('file')(req, res, (err) => (err ? res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That plugin is too big (limit 5 MB)' : "That plugin didn't upload" }) : next())), async (req, res) => {
+      if (!req.file) return res.status(400).json({ error: 'Choose a plugin (.zip)' });
+      try { const m = await serverPlugins.install(req.file.buffer); log(`  ${req.user.name} installed the server plugin ${m.id} ${m.version}`); res.json({ installed: m.name, ...pluginList() }); } catch (e) { fail400(res, e); }
+    });
+    app.post('/api/admin/plugins/:id', ...body, ...adminOnly, async (req, res) => {
+      try {
+        if (req.body && 'settings' in req.body) await serverPlugins.setSettings(req.params.id, req.body.settings || {});
+        if (req.body && 'enabled' in req.body) await serverPlugins.setEnabled(req.params.id, !!req.body.enabled);
+        res.json(pluginList());
+      } catch (e) { fail400(res, e); }
+    });
+    app.post('/api/admin/plugins/:id/test', jsonOnly, ...adminOnly, async (req, res) => {
+      if (!serverPlugins.loaded.has(req.params.id)) return res.status(400).json({ error: 'Switch it on first' });
+      try { const n = await serverPlugins.emit('test', {}, req.params.id); res.json({ ok: true, handled: n }); } catch (e) { res.status(400).json({ error: e.message || String(e) }); }
+    });
+    app.post('/api/admin/plugins/:id/remove', jsonOnly, ...adminOnly, async (req, res) => {
+      try { await serverPlugins.remove(req.params.id); res.json(pluginList()); } catch (e) { fail400(res, e); }
+    });
+  }
 
   app.get('/api/avatars', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ avatars: accounts.avatars() }));
 

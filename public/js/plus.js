@@ -38,6 +38,36 @@ addExt('campaign', {
   run: () => import('/plus/js/publish.js').then((m) => m.openPublish()),
 });
 
+// ---------- Publish… on a game plugin (Library ▸ Plugins) ----------
+addExt('plugin', {
+  label: 'Publish…',
+  title: 'Put this plugin in your server’s marketplace, so other GMs can use it',
+  show: () => store.isGM && !!store.account,
+  run: ({ plugin }) => openPublishPlugin(plugin),
+});
+function openPublishPlugin(p) {
+  const w = openWindow(`publish-plugin-${p.key}`, { title: `Publish ${p.name}`, width: 480, height: 460 });
+  w.body.innerHTML = `<form class="pp-form">
+    <p class="muted small" style="margin-top:0">Puts <b>${esc(p.name)}</b> ${esc(p.version)} in the marketplace. Publishing it again later (a new version with the same id) updates it for everyone who added it.</p>
+    <label class="f">What it is <textarea name="description" rows="5" maxlength="4000">${esc(p.about || '')}</textarea></label>
+    <label class="check"><input type="radio" name="vis" value="private" checked> Private: on this server only</label>
+    <label class="check"><input type="radio" name="vis" value="public"> Public: others can download it for their own Lantern</label>
+    <label class="check"><input type="checkbox" name="shareOk"> This is mine to share (my own words, or rules whose licence allows it)</label>
+    <div class="row"><button class="btn primary">Publish</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await fetch('/api/plugins/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: p.key, description: f.description.value, visibility: f.vis.value, shareOk: f.shareOk.checked }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'That didn’t publish');
+      w.close();
+      toast(`${d.module.title} is in the marketplace${d.module.version > 1 ? ` (version ${d.module.version})` : ''}`);
+    } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+
 // ---------- the character vault ----------
 addExt('sheet', {
   label: 'Save to my vault',

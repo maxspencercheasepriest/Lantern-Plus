@@ -14,6 +14,7 @@ export function initPages(k) {
   const sizeOf = (n) => (!n ? '' : n > 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n > 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const stars = (n) => `<span class="stars" title="${n ? `${n} out of 5` : 'No reviews yet'}">${[1, 2, 3, 4, 5].map((i) => `<i class="${n >= i - 0.25 ? 'on' : n >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
   const contentsLine = (c = {}) => [c.scenes && `${c.scenes} scene${c.scenes === 1 ? '' : 's'}`, c.notes && `${c.notes} notes`, c.handouts && `${c.handouts} handouts`, c.npcs && `${c.npcs} NPCs`, c.tracks && `${c.tracks} tracks`].filter(Boolean).join(' · ');
+  const pluginLine = (h = {}) => [h.system && 'its own character sheet', h.rolls && `${h.rolls} roll${h.rolls === 1 ? '' : 's'}`, h.rules && `${h.rules} rules page${h.rules === 1 ? '' : 's'}`, h.stamps && `${h.stamps} map stamp${h.stamps === 1 ? '' : 's'}`, h.panels && `${h.panels} panel${h.panels === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
   const byLine = (m) => (m.origin ? `by ${esc(m.author)}, brought in by ${esc(m.importedBy)}` : `by <a class="person-link" href="#u/${encodeURIComponent(m.author)}">${esc(m.author)}</a>`);
 
   // ---------- pages ----------
@@ -49,18 +50,19 @@ export function initPages(k) {
   function card(m, where) {
     return `<article class="game module" data-module="${esc(m.id)}">
       <div class="game-thumb">
-        ${m.cover ? `<img src="${esc(m.cover)}" alt="" loading="lazy">` : '<span class="flame big"></span>'}
+        ${m.cover ? `<img src="${esc(m.cover)}" alt="" loading="lazy">` : m.kind === 'plugin' ? '<span class="plugin-mark" aria-hidden="true">🧩</span>' : '<span class="flame big"></span>'}
         <span class="badge corner ${m.visibility === 'public' ? 'pub' : ''}">${m.visibility === 'public' ? 'Public' : 'Private'}</span>
         ${where === 'library' && m.update ? '<span class="badge corner-left hot">Updated</span>' : ''}
         ${m.withdrawn ? '<span class="badge corner-left">Withdrawn</span>' : ''}
       </div>
       <div class="game-body">
         <h2 class="game-name">${esc(m.title)}</h2>
-        <p class="muted small">${esc(rulesetName(m.ruleset))} · ${byLine(m)}</p>
+        <p class="muted small">${m.kind === 'plugin' ? 'Game plugin' : esc(rulesetName(m.ruleset))} · ${byLine(m)}</p>
         <p class="small">${stars(m.stars)} <span class="muted">${m.reviews ? `${m.stars} (${m.reviews})` : 'No reviews yet'}</span></p>
-        <p class="muted small">${esc(contentsLine(m.contents))}${m.size ? ` · ${sizeOf(m.size)}` : ''}</p>
+        <p class="muted small">${esc(m.kind === 'plugin' ? pluginLine(m.plugin?.has) : contentsLine(m.contents))}${m.size ? ` · ${sizeOf(m.size)}` : ''}</p>
         <div class="game-actions">
-          ${where === 'library' ? `<button class="btn primary" data-start="${esc(m.id)}">Start a game</button>` : m.inLibrary ? '<span class="badge">In your library</span>' : `<button class="btn primary" data-add="${esc(m.id)}">Add to library</button>`}
+          ${where === 'library' && m.kind === 'plugin' ? `<button class="btn primary" data-open="${esc(m.id)}">Turn on in a game…</button>`
+            : where === 'library' ? `<button class="btn primary" data-start="${esc(m.id)}">Start a game</button>` : m.inLibrary ? '<span class="badge">In your library</span>' : `<button class="btn primary" data-add="${esc(m.id)}">Add to library</button>`}
           <button class="btn ghost" data-open="${esc(m.id)}">Details</button>
         </div>
       </div>
@@ -115,9 +117,9 @@ export function initPages(k) {
     const canReview = !m.canEdit || m.origin;
     $('#mod-title').textContent = m.title;
     $('#mod-body').innerHTML = `
-      <div class="mod-cover" ${m.cover ? `style="background-image:url('${esc(m.cover)}')"` : ''}></div>
+      <div class="mod-cover${m.kind === 'plugin' && !m.cover ? ' plugin' : ''}" ${m.cover ? `style="background-image:url('${esc(m.cover)}')"` : ''}>${m.kind === 'plugin' && !m.cover ? '<span class="plugin-mark" aria-hidden="true">🧩</span>' : ''}</div>
       <div class="mod-meta">
-        <span class="chip">${esc(rulesetName(m.ruleset))}</span>
+        <span class="chip">${m.kind === 'plugin' ? '🧩 Game plugin' : esc(rulesetName(m.ruleset))}</span>
         <span class="chip ${m.visibility === 'public' ? 'pub' : ''}">${m.visibility === 'public' ? 'Public: can be exported' : 'Private: stays on this server'}</span>
         <span class="chip">Version ${m.version} · ${esc(new Date(m.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
         ${m.size ? `<span class="chip">${sizeOf(m.size)}</span>` : ''}
@@ -126,12 +128,14 @@ export function initPages(k) {
       ${m.update ? `<p class="note">There's a newer version than the one you added. New games you start get version ${m.version}; games you've already started stay as they are.</p>` : ''}
       <div class="md mod-desc">${m.description ? renderMarkdown(m.description) : '<p class="muted">No description.</p>'}</div>
       <h3>What's in it</h3>
-      <p>${esc(contentsLine(m.contents) || 'Nothing listed')}</p>
+      <p>${esc((m.kind === 'plugin' ? pluginLine(m.plugin?.has) : contentsLine(m.contents)) || 'Nothing listed')}</p>
+      ${m.kind === 'plugin' ? `<p class="muted small">A game plugin adds a game to Lantern: turn it on in a game you run, then pick it as the game in the Scene tab.${m.plugin?.licence ? ` Licence: ${esc(m.plugin.licence)}.` : ''}</p>` : ''}
       ${m.pdfs?.length ? `<p class="small">PDFs: ${m.pdfs.map((p) => esc(p.title)).join(', ')}</p>` : ''}
       <div class="mod-actions">
-        ${m.inLibrary ? `<button class="btn primary" data-m="start">Start a game from it</button><button class="btn ghost" data-m="unlib">Remove from my library</button>`
+        ${m.inLibrary && m.kind === 'plugin' ? `<span class="inline mod-use"><select data-use-room aria-label="Which game"><option value="">Turn it on in…</option></select><button class="btn primary" data-m="use">Turn it on</button></span><button class="btn ghost" data-m="unlib">Remove from my library</button>`
+          : m.inLibrary ? `<button class="btn primary" data-m="start">Start a game from it</button><button class="btn ghost" data-m="unlib">Remove from my library</button>`
           : `<button class="btn primary" data-m="lib">Add to library</button>`}
-        ${m.canExport ? '<a class="btn" data-m="export" download>Export .lantern file</a>' : ''}
+        ${m.canExport ? `<a class="btn" data-m="export" download>${m.kind === 'plugin' ? 'Download (.zip)' : 'Export .lantern file'}</a>` : ''}
         <span class="grow"></span>
         ${m.canEdit && !m.origin ? `<button class="btn ghost" data-m="withdraw">${m.withdrawn ? 'Offer it again' : 'Withdraw'}</button>` : ''}
         ${me.admin ? '<button class="btn ghost danger" data-m="takedown" title="Remove it from this server: gone from the marketplace and every library">Take down</button>' : ''}
@@ -150,6 +154,11 @@ export function initPages(k) {
     const err = $('.error', body);
     const exp = $('[data-m="export"]', body);
     if (exp) exp.href = `/api/modules/${id}/export`;
+    const useSel = $('[data-use-room]', body);
+    if (useSel) api(`/api/modules/${id}/use`).then((d) => {
+      useSel.insertAdjacentHTML('beforeend', d.games.map((g) => `<option value="${esc(g.room)}">${esc(g.title)}</option>`).join(''));
+      if (!d.games.length) useSel.outerHTML = '<span class="muted small">Start or run a game first.</span>';
+    }).catch(() => {});
     body.onclick = async (e) => {
       const a = e.target.closest('[data-m], [data-unreview-by]')?.dataset;
       if (!a) return;
@@ -157,7 +166,14 @@ export function initPages(k) {
         if (a.m === 'lib') { await api(`/api/modules/${id}/library`, { on: true }); toast('Added to your library'); }
         else if (a.m === 'unlib') { if (!confirm(`Take ${m.title} out of your library? Games you started from it stay.`)) return; await api(`/api/modules/${id}/library`, { on: false }); }
         else if (a.m === 'start') { $('#dlg-module').close(); return k.openNewGame(id); }
-        else if (a.m === 'export') { toast('Getting the file ready: big modules take a minute'); return; }
+        else if (a.m === 'export') { if (m.kind !== 'plugin') toast('Getting the file ready: big modules take a minute'); return; }
+        else if (a.m === 'use') {
+          const room = $('[data-use-room]', body)?.value;
+          if (!room) { err.textContent = 'Pick a game first'; return; }
+          const r = await api(`/api/modules/${id}/use`, { room });
+          toast(`${m.title} is on in ${r.title}${r.ruleset ? ': pick it as the game in the Scene tab' : ''}`);
+          return;
+        }
         else if (a.m === 'withdraw') { await api(`/api/modules/${id}/withdraw`, { on: !m.withdrawn }); toast(m.withdrawn ? 'Back in the marketplace' : 'Withdrawn: anyone who added it keeps it'); }
         else if (a.m === 'takedown') { if (!confirm(`Take ${m.title} down? It goes from the marketplace and everyone's library. Games already started from it stay.`)) return; await api(`/api/modules/${id}/takedown`, {}); $('#dlg-module').close(); toast('Taken down'); return refresh(); }
         else if (a.m === 'unreview') await api(`/api/modules/${id}/review`, { remove: true });

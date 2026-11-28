@@ -188,6 +188,18 @@ Lantern Server has a **Marketplace** of campaigns and scenarios published by the
 - **Export and import:** a public module exports as one `.lantern` file (up to 2 GB) with its pictures, music and PDFs. **Import a .lantern file** on another Lantern Server puts it in that marketplace and your library. A `.lantern` file is Lantern's own format (not a zip), so browsers like Safari leave it alone; older zip-style `.lantern` files, and a module folder someone zipped up again, still import.
 - **Withdraw** takes it out of the marketplace (anyone who added it keeps it). Admins can **Take down** anything, which also removes it from everyone's library.
 
+### Character cards
+
+**🃏 Character cards** in your photo menu makes a trading card for any character in your vault (the core's card designer). **Show on my profile** puts it on your profile and next to your requests to join games; **Keep with the character** saves it with the character. A vault character's **🃏 Card** button opens it there.
+
+### Game plugins in the marketplace
+
+At a table, a GM's game plugins (Library ▸ Plugins) have **Publish…**, which puts one in the marketplace, private or public. Publishing the same plugin again makes a new version. In the marketplace and your library a plugin shows 🧩: **Turn on in a game…** picks one of the games you run and turns it on there (then choose it as the game in the Scene tab), and public ones can be downloaded as a `.zip` for any Lantern.
+
+### Server plugins (Discord and your own)
+
+In **People** (admins), **Server plugins** connect this Lantern to other things. **Discord** is built in: paste a channel's webhook (channel settings ▸ Integrations ▸ Webhooks) and pick what it posts — a table opening, the next session set by a date poll, session awards, new events, modules and forum threads, and if you like big rolls and achievements. **Send a test** checks it. Admins can install their own: a zip with a `plugin.json` (`"kind": "server"`, `settings`) and a `server.mjs` that listens for events (`join`, `roll`, `achievement`, `dice`, `wrapup`, `nextSession`, `event`, `module`, `thread`). They run on the server with full access to it, so only install ones you trust.
+
 ### Character vault
 
 **Characters** on My games is your vault: characters kept with your account. In a game, open your character and press **Save to my vault** (saving the same character again updates it). In another game, **Sheets → From my vault** adds a copy.
