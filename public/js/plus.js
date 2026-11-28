@@ -4,7 +4,7 @@ import { $, esc, store, call, toast, openWindow, addExt } from '/js/util.js';
 import { openWhenReady } from '/js/sheets.js';
 import { systemFor } from '/js/systems.js';
 
-document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/plus/css/plus.css">');
+document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${new URL('../css/plus.css', import.meta.url).href}">`); // next to this script, so it's stamped too
 const socket = window.__lanternSocket;
 
 // ---------- who you are comes from your login: skip the join form ----------

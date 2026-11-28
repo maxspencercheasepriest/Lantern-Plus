@@ -125,7 +125,14 @@ export function lanternPlus(opts = {}) {
 
       // our pages and browser files
       app.use('/plus', express.static(PUBLIC, { setHeaders: (res) => res.set('Cache-Control', 'no-cache') })); // re-checked, so updates never mix old and new scripts
-      for (const page of ['home.html', 'lfg.html']) app.get(`/${page}`, (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(PUBLIC, page)));
+      // and under the core's per-start address, which the pages are pointed at (an older core without it: as before)
+      core.versioned?.('/plus', PUBLIC);
+      for (const page of ['home.html', 'lfg.html']) {
+        app.get(`/${page}`, (req, res) => {
+          const html = fs.readFileSync(path.join(PUBLIC, page), 'utf8');
+          res.type('html').set('Cache-Control', 'no-cache').send(core.stampPage ? core.stampPage(html) : html);
+        });
+      }
       mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf });
     },
 

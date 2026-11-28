@@ -1,19 +1,19 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.33.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (private). Version **0.33.1** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
 ## How it fits together
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.39.0, since Plus 0.33.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.39.1, since Plus 0.33.1): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
   - `addon.socket({ socket, guard, gmOnly, ok, fail, me, room(), core })`: extra socket events (the vault's).
   - `addon.playTime(name, room, ms)`, `addon.stop()`, `addon.home` (`/` without a game goes to Your games), `addon.clientScripts` (injected into the table page's index.html).
   - In the browser, `addExt(kind, item)` from `/js/util.js` adds buttons: `campaign` (campaign page), `sheet` (a sheet's bottom bar), `sheetsPanel` (Sheets tab). `public/js/plus.js` adds Publish…, Save to my vault, From my vault, and takes over the join from the login.
-- Pages: `/home.html` and `/lfg.html` are served by the add-on; its other files are under `/plus/` (`public/`). They import core modules by absolute path (`/js/util.js`, `/js/markdown.js`, `/rules/references.js`).
+- Pages: `/home.html` and `/lfg.html` are served by the add-on through the core's `stampPage` (0.33.1: files load from `/v/<stamp>/…`, `/plus` registered with `core.versioned`, so an update never leaves a phone on old scripts; add files from scripts relative to `import.meta.url`, as plus.js does with plus.css); its other files are under `/plus/` (`public/`). They import core modules by absolute path (`/js/util.js`, `/js/markdown.js`, `/rules/references.js`).
 - What each file does: see the README's table, and the core's old feature-map rows for Logins, Lantern Server and Community, which still describe the behaviour (moved here in 0.28.0).
 
 ## Testing
