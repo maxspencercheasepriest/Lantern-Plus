@@ -29,6 +29,15 @@ jobs:
         with: { submodules: true }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: The tag must match package.json's version
+        # servers look for Lantern-Server-<tag version>-<platform>.zip, so a tag that doesn't match leaves them nothing to download
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match package.json's version ($v). Tag v$v instead, or bump the version first."
+            exit 1
+          fi
       - run: npm ci --no-audit --no-fund
       - run: node scripts/build-server.js windows-x64
       - run: node scripts/build-server.js linux-x64
@@ -38,7 +47,7 @@ jobs:
           name: lantern-server
           path: dist/Lantern-Server-*.zip
           if-no-files-found: error
-          retention-days: 3 # private repo: downloads count against the account's storage (it filled up on 29 Nov 2026)
+          retention-days: 3 # keeps Actions storage small (it filled up on 29 Nov 2026 while the repo was private)
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
