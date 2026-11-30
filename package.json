@@ -1,6 +1,6 @@
 {
   "name": "lantern-plus",
-  "version": "0.35.3",
+  "version": "0.36.0",
   "private": true,
   "description": "Lantern Plus: logins, Lantern Server, the marketplace, character vault and looking for group, as an add-on to the Lantern core.",
   "type": "module",

@@ -29,6 +29,8 @@ const played = {
   handouts: [{ id: 'h1', image: '/uploads/cccccccccccccccccccccccc.jpg', shown: true }],
   page: { title: 'Masks', description: 'Around the world', log: [{ id: 'l1', title: 'Session 1' }], nextSession: '2026-12-01T19:00:00Z' },
   played: { Flick: { gm: true, days: ['2026-11-20'] }, Ada: { days: ['2026-11-20'] } },
+  tables: [{ id: 'c:1', name: 'Weird hat', rows: [{ min: 1, max: 1, text: 'a hat' }] }],
+  npcs: [{ id: 'n9', name: 'Mrs Pratt', system: 'coc7', image: '/uploads/dddddddddddddddddddddddd.png', data: {} }],
   propState: { x: 1 },
 };
 
@@ -49,13 +51,16 @@ test('a module keeps what the GM set up and none of what the group did', () => {
   assert.equal(snap.handouts[0].shown, false);
   assert.deepEqual(snap.page, { title: 'Masks', description: 'Around the world', banner: '' });
   for (const k of ['chat', 'played', 'propState']) assert.equal(snap[k], undefined, `no ${k}`);
-  assert.deepEqual(assetsOf(snap).sort(), ['aaaaaaaaaaaaaaaaaaaaaaaa.png', 'bbbbbbbbbbbbbbbbbbbbbbbb.mp3', 'cccccccccccccccccccccccc.jpg']);
+  assert.deepEqual([snap.tables[0].name, snap.npcs[0].name], ['Weird hat', 'Mrs Pratt'], 'the GM\'s tables and NPC library go too');
+  assert.deepEqual(assetsOf(snap).sort(), ['aaaaaaaaaaaaaaaaaaaaaaaa.png', 'bbbbbbbbbbbbbbbbbbbbbbbb.mp3', 'cccccccccccccccccccccccc.jpg', 'dddddddddddddddddddddddd.png']);
 
   const lean = moduleSnapshot(played, { gms: ['Flick'], include: { scenes: false, audio: false, sheets: false } });
   assert.deepEqual([lean.scenes.length, lean.sheets.length, lean.audio, lean.notes.length], [0, 0, undefined, 1]);
+  assert.deepEqual(moduleSnapshot(played, { gms: ['Flick'], include: { tables: false } }).tables, []);
 
   const game = gameFromModule(snap, { id: 'masks-friday', title: 'Masks (Friday)', gm: 'Kirsty' });
   assert.equal(game.id, 'masks-friday');
+  assert.equal(game.tables[0].name, 'Weird hat');
   assert.deepEqual(game.sheets.map((s) => s.owner), ['Kirsty', 'Kirsty'], 'the new GM runs the NPCs');
   assert.deepEqual([game.page.title, game.page.log, game.page.nextSession, game.chat, game.played], ['Masks (Friday)', [], null, [], {}]);
 });

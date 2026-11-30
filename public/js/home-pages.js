@@ -13,7 +13,7 @@ export function initPages(k) {
 
   const sizeOf = (n) => (!n ? '' : n > 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n > 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const stars = (n) => `<span class="stars" title="${n ? `${n} out of 5` : 'No reviews yet'}">${[1, 2, 3, 4, 5].map((i) => `<i class="${n >= i - 0.25 ? 'on' : n >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
-  const contentsLine = (c = {}) => [c.scenes && `${c.scenes} scene${c.scenes === 1 ? '' : 's'}`, c.notes && `${c.notes} notes`, c.handouts && `${c.handouts} handouts`, c.npcs && `${c.npcs} NPCs`, c.tracks && `${c.tracks} tracks`].filter(Boolean).join(' · ');
+  const contentsLine = (c = {}) => [c.scenes && `${c.scenes} scene${c.scenes === 1 ? '' : 's'}`, c.notes && `${c.notes} notes`, c.handouts && `${c.handouts} handouts`, c.npcs && `${c.npcs} NPCs`, c.tracks && `${c.tracks} tracks`, c.tables && `${c.tables} tables`].filter(Boolean).join(' · ');
   const pluginLine = (h = {}) => [h.system && 'its own character sheet', h.rolls && `${h.rolls} roll${h.rolls === 1 ? '' : 's'}`, h.rules && `${h.rules} rules page${h.rules === 1 ? '' : 's'}`, h.stamps && `${h.stamps} map stamp${h.stamps === 1 ? '' : 's'}`, h.panels && `${h.panels} panel${h.panels === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
   const byLine = (m) => (m.origin ? `by ${esc(m.author)}, brought in by ${esc(m.importedBy)}` : `by <a class="person-link" href="#u/${encodeURIComponent(m.author)}">${esc(m.author)}</a>`);
 

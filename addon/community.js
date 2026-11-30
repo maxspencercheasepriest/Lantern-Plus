@@ -43,7 +43,7 @@ export function assetsOf(obj) {
  * GMs (their sheets are the NPCs); `include` can leave whole parts out.
  */
 export function moduleSnapshot(saved, { gms = [], include = {} } = {}) {
-  const inc = { scenes: true, notes: true, handouts: true, sheets: true, audio: true, ...include };
+  const inc = { scenes: true, notes: true, handouts: true, sheets: true, audio: true, tables: true, ...include };
   const t = clone(saved) || {};
   const npc = (o) => !o || gms.includes(o);
   const sheets = inc.sheets ? (Array.isArray(t.sheets) ? t.sheets : []).filter((sh) => npc(sh.owner))
@@ -67,6 +67,9 @@ export function moduleSnapshot(saved, { gms = [], include = {} } = {}) {
     audio: inc.audio && t.audio ? { ...t.audio, ambience: [], music: { ...(t.audio.music || {}), playing: false, startedAt: 0, offset: 0 } } : undefined,
     handouts: inc.handouts ? (Array.isArray(t.handouts) ? t.handouts : []).map((h) => ({ ...h, shown: false })) : [],
     page: { title: page.title || '', description: page.description || '', banner: page.banner || '' },
+    // the GM's random tables and NPC library (core 0.42.0 opens them)
+    tables: inc.tables && Array.isArray(t.tables) ? t.tables : [],
+    npcs: inc.tables && Array.isArray(t.npcs) ? t.npcs : [],
   };
 }
 
@@ -85,6 +88,8 @@ export function gameFromModule(snap, { id, title = '', gm = '' } = {}) {
     propState: {},
     propShares: {},
     handouts: t.handouts || [],
+    tables: t.tables || [],
+    npcs: t.npcs || [],
     page: { ...(t.page || {}), title: title || t.page?.title || '', log: [], nextSession: null, lookingForPlayers: false },
     played: {},
   };
@@ -102,7 +107,7 @@ export const { LANTERN_MAGIC, LANTERN_MIME, writeLantern, readLantern, isLantern
 const VIS = ['public', 'private'];
 const counts = (snap) => ({
   scenes: snap.scenes?.length || 0, notes: snap.notes?.length || 0, handouts: snap.handouts?.length || 0,
-  npcs: snap.sheets?.length || 0, tracks: snap.audio?.tracks?.length || 0,
+  npcs: snap.sheets?.length || 0, tracks: snap.audio?.tracks?.length || 0, tables: snap.tables?.length || 0,
 });
 
 export class Modules {

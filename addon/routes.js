@@ -314,7 +314,7 @@ export function mountRoutes(core, plus) {
     if (existing && existing.author !== req.user.name && !req.user.admin) return res.status(403).json({ error: `${existing.author} published this game: ask them to update it` });
     const p = req.body || {};
     const include = {};
-    for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio']) include[k] = p.include?.[k] !== false;
+    for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio', 'tables']) include[k] = p.include?.[k] !== false;
     try {
       const snapshot = moduleSnapshot(saved, { gms: gmsOf(room, saved), include });
       // the cover: the picture asked for, or the game's own thumbnail

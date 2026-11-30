@@ -42,6 +42,7 @@ export async function openPublish() {
       ${part('handouts', 'Handouts', c.handouts)}
       ${part('sheets', 'NPC sheets', c.npcs)}
       ${part('audio', 'Music and sound', c.tracks)}
+      ${part('tables', 'Random tables and NPC library', c.tables)}
       <p class="muted small">Always left out: chat, players' characters, session write-ups, fog players have uncovered, secret doors they've found, and who's played.</p>
     </fieldset>
     <fieldset>
