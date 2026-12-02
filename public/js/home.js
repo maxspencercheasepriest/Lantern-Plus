@@ -1,6 +1,7 @@
 // "My games": logging in, invite links, the list of your games and characters, and managing people.
 // Only used when the server runs with logins switched on (ACCOUNTS=1).
 import { RULESET_INFO } from '/rules/references.js';
+import { settingsFor } from '/shared/settings.js';
 import { initPages } from './home-pages.js';
 import { THEMES, applyTheme, savedTheme } from '/js/themes.js';
 
@@ -320,7 +321,12 @@ $('#others').addEventListener('click', async (e) => {
   try { await api('/api/games', { room: b.dataset.takeover }); toast("You're a GM of it now"); loadGames(); } catch (er) { toast(er.message, true); }
 });
 // the game systems, for a new game
-for (const [id, info] of Object.entries(RULESET_INFO)) $('#new-game [data-systems]').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(info.name)}</option>`);
+// …each followed by its settings ("Savage Worlds: Deadlands"), with the small fun games last
+for (const [id, info] of Object.entries(RULESET_INFO).filter(([, v]) => !v.fun)) {
+  $('#new-game [data-systems]').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(info.name)}</option>`);
+  for (const x of settingsFor(id)) $('#new-game [data-systems]').insertAdjacentHTML('beforeend', `<option value="${esc(x.ruleset || `${id}:${x.id}`)}">${esc(info.name)}: ${esc(x.name)}</option>`);
+}
+for (const [id, info] of Object.entries(RULESET_INFO).filter(([, v]) => v.fun)) $('#new-game [data-systems]').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(info.name)} (just for fun)</option>`);
 // modules from your library, to start a game from
 let libModules = [];
 async function loadLibraryChoices(pick = '') {

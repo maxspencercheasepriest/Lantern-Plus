@@ -22,6 +22,7 @@ const DS = await import(pathToFileURL(coreShared('dicestyle.js')).href);
 const TS = await import(pathToFileURL(coreShared('tokenstyle.js')).href);
 const TH = await import(pathToFileURL(coreShared('themes.js')).href);
 const CARDS = await import(pathToFileURL(coreShared('cards.js')).href);
+const SET = await import(pathToFileURL(coreShared('settings.js')).href);
 const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
 export function mountRoutes(core, plus) {
@@ -220,9 +221,14 @@ export function mountRoutes(core, plus) {
     } else if (!saved) {
       const room = getRoom(id);
       if (title) room.page = { ...normalPage(room.page), title };
-      const rs = String(req.body?.ruleset || '');
+      // "swade:deadlands" = a game system and a setting on top of it
+      const [rs, setting] = String(req.body?.ruleset || '').split(':');
       if (RULESETS[rs]) {
         room.settings.ruleset = rs;
+        if (SET.okSetting(rs, setting)) {
+          room.settings.setting = setting;
+          if (SET.SETTINGS[setting].theme) room.settings.theme = SET.SETTINGS[setting].theme;
+        }
         for (const sc of room.scenes) if (!sc.map.image) Object.assign(sc.map, RULESETS[rs].grid);
       }
       save(room);
