@@ -829,6 +829,11 @@ export function mountRoutes(core, plus) {
       dice: DS.cleanDiceStyle(u.diceDefault) || null, sets: DS.cleanDiceSets(u.diceSets), tokens: TS.cleanTokenLib(u.tokens), locked: lockedFor(u),
     });
   });
+  // the core's token art library (pictures the admins added), for the token designer on your account
+  app.get('/api/me/token-art', signedIn, (req, res) => {
+    const idx = core.tokenArt?.index() || { collections: [], items: [] };
+    res.set('Cache-Control', 'no-cache').json({ ...idx, canManage: false });
+  });
   app.post('/api/me/dice', ...body, signedIn, (req, res) => {
     const style = req.body?.style == null ? null : DS.cleanDiceStyle(req.body.style);
     if (req.body?.style != null && !style) return res.status(400).json({ error: "Those dice don't look right — pick a colour and try again" });

@@ -55,6 +55,7 @@ export async function loadTokenDesigner(box, { api }) {
     loadTokens: async () => data.tokens || [],
     saveTokens: async (tokens) => (await api('/api/me/tokens', { tokens })).tokens,
     whereText: () => 'Your tokens go with your login. At a table, open Sheets ▸ Token designer to put one on the map or use it for your character.',
+    loadArt: () => api('/api/me/token-art'),
     actions: [],
   });
 }
