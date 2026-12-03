@@ -48,6 +48,9 @@ const ago = (ms) => {
 const until = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const rulesetName = (id) => RULESET_INFO[id]?.name || (id ? id : 'Ruleset not chosen yet');
 const playUrl = (room) => `/?room=${encodeURIComponent(room)}`;
+// the phone companion (core 0.46.0): on a phone, Launch game opens that, with the full table a tap away
+const phoneUrl = (room) => `/phone?room=${encodeURIComponent(room)}`;
+const onPhone = matchMedia('(max-width: 700px) and (pointer: coarse)').matches;
 
 // ---------- start ----------
 async function start() {
@@ -236,7 +239,9 @@ function gameCard(g) {
         <div class="game-actions">
           ${g.other
             ? `<button class="btn primary" data-takeover="${esc(g.room)}">Run as GM</button><span class="muted small">${g.gms?.length ? `GM: ${esc(g.gms.join(', '))}` : 'No GM yet'}</span>`
-            : `<a class="launch" href="${playUrl(g.room)}">Launch game</a>
+            : `<a class="launch" href="${onPhone ? phoneUrl(g.room) : playUrl(g.room)}">Launch game</a>
+          ${onPhone ? `<a class="btn ghost small-btn" href="${playUrl(g.room)}" title="The whole table with the map">🗺️ Full table</a>`
+            : `<a class="btn ghost small-btn" href="${phoneUrl(g.room)}" title="Your sheet, dice, chat and handouts on your phone: open this link there, or install it as an app">📱 Phone</a>`}
           <a class="btn ghost small-btn" href="#forum/b/${encodeURIComponent(`game:${g.room}`)}" title="This game's own board: only its players see it">Board</a>
           ${g.poll ? `<button class="btn ${g.poll.answered || g.role === 'gm' ? 'ghost' : 'primary'} small-btn" data-poll="${esc(g.room)}">📅 ${g.role === 'gm' ? 'Date poll' : g.poll.answered ? 'Dates' : 'Vote on dates'}</button>`
             : g.role === 'gm' ? `<button class="btn ghost small-btn" data-poll="${esc(g.room)}" title="Offer some dates and let the players say which work">📅 Find a date</button>` : ''}
