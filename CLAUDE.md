@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.42.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.43.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -8,7 +8,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.48.0, since Plus 0.42.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.49.0, since Plus 0.43.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -65,6 +65,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Dice renderer 2 and the dice inspector** (core 0.47.0, Plus 0.41.0): all core. The account page's dice designer gets See-through and 🔍 Inspect in 3D for free (the inspector is its own overlay, styled by the core's app.css, which home.html loads).
 
 - **Campaign page from Your games, the table display, deleting games** (core 0.48.0, Plus 0.42.0): `GET /api/games/:room/page` (member or admin) → `{page: core.pageFor(room), banner}` (the banner falls back to `/api/games/:room/thumb`); home.js **Campaign page** (`[data-campaign]`, `#dlg-campaign`) draws it with the core's `showCampaignPage` (read-only, both tabs, Launch game). `POST /api/games/:room/delete` {confirm: room} (`manager`): drops every membership (`setRole … null`), its invites, its LFG listing and date poll, then `core.deleteRoom` (files into `DATA_DIR/deleted/`; a game never opened has none); home.js 🗑 `[data-delete]` asks for the short name. The core refuses `room:delete` at the table when there's an add-on. The table display joins with its own key and **no login** (core join handles `display` before `addon.join`; plus.js skips its login takeover when the URL has `display`). Test at the end of `test/accounts.test.js`.
+
+- **Device API** (core 0.49.0, Plus 0.43.0): all core; its new root file `devices.js` is in `FILES` in `scripts/build-server.js`. `/api/device/*` uses its own per-game keys, not logins, so gadgets need no account; Plus adds no login check in front of it.
 
 ## Rules
 
