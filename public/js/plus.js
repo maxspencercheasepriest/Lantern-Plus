@@ -219,3 +219,31 @@ socket.on('plus:wrapup:result', (r) => {
     <p class="muted small">${r.voters ? 'It’s in the campaign log too.' : 'Nobody voted this time.'} Good game!</p>
   </div>`;
 });
+
+addExt('campaign',{
+ label:'Convention…',title:'Create a fresh table from this campaign and show its invitation',
+ show:({gm})=>gm&&!!store.account,
+ run:()=>openConvention()
+});
+async function openConvention(){
+ const w=openWindow('convention',{title:'Convention manager',width:520,height:650});
+ w.body.innerHTML='<form class="stack pad"><p>Start a fresh copy of this campaign for each table. The original stays untouched.</p><label>Table name <input name="title" maxlength="80" placeholder="Table 1"></label><button class="btn primary">Create table</button><p class="error"></p></form><div class="pad" data-result></div>';
+ const form=w.body.querySelector('form'), result=w.body.querySelector('[data-result]');
+ form.onsubmit=async e=>{
+  e.preventDefault();const btn=form.querySelector('button');btn.disabled=true;
+  try{
+   const r=await fetch('/api/games/'+encodeURIComponent(store.room)+'/convention',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:form.title.value})});
+   const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create table');
+   const url=new URL('/invite/'+encodeURIComponent(d.invite),location.origin).href;
+   result.replaceChildren();
+   const title=document.createElement('h3');title.textContent='Table invitation';result.append(title);
+   const qr=document.createElement('div');qr.style.cssText='width:240px;max-width:100%;margin:auto';
+   try{const {inviteQR}=await import('/plus/js/convention-qr.js');qr.innerHTML=inviteQR(url)}catch{qr.textContent='QR unavailable; use the link below'}result.append(qr);
+   const link=document.createElement('input');link.readOnly=true;link.value=url;link.style.width='100%';result.append(link);
+   const copy=document.createElement('button');copy.textContent='Copy invite';copy.onclick=()=>navigator.clipboard.writeText(url).catch(()=>link.select());result.append(copy);
+   const join=document.createElement('a');join.href='/?room='+encodeURIComponent(d.room);join.textContent=' Open table as GM';join.target='_blank';join.rel='noopener';result.append(join);
+   const note=document.createElement('p');note.textContent='Players sign in or register using the invitation. Expires '+new Date(d.expires).toLocaleString();result.append(note);
+   const revoke=document.createElement('button');revoke.textContent='Revoke invitation';revoke.onclick=async()=>{const r=await fetch('/api/games/'+encodeURIComponent(d.room)+'/invites/'+encodeURIComponent(d.invite)+'/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});if(r.ok){qr.remove();link.remove();copy.remove();revoke.disabled=true;note.textContent='Invitation revoked'}else toast('Could not revoke invitation',true)};result.append(revoke);
+  }catch(err){form.querySelector('.error').textContent=err.message}finally{btn.disabled=false}
+ };
+}
