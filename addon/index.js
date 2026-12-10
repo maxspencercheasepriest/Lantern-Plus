@@ -117,6 +117,7 @@ export function lanternPlus(opts = {}) {
 
   return {
     home: true, // "/" without a game goes to Your games
+    propMaker: true,
     clientScripts: ['/plus/js/plus.js'],
 
     setup(core) {
