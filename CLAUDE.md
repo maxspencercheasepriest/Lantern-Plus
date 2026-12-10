@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.39.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.40.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -8,7 +8,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.45.0, since Plus 0.39.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.46.0, since Plus 0.40.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -59,6 +59,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - A `.lantern` file whose `meta.visibility` is `private` imports as private (it can't be exported again). Flick's Masks of Nyarlathotep module was made that way in the sandbox from his own copies (book, Keeper booklet, Companion handouts, a maps zip) and handed to him: never commit it or anything from it.
 
 - **Token designer looks, token art library, standees** (core 0.45.0, Plus 0.39.0): all core. Plus adds `canManageArt(name)` (admins only add/remove token art packs at a table) and `GET /api/me/token-art` (signed in, read only) so the account page's token designer gets **Token library…** (`loadArt` in home-designers.js). Flick's Forgotten Adventures tokens go onto lanternrpg.party through that library, never into this public repo (FA's terms forbid redistributing them or embedding them in VTT software).
+
+- **GM cues and Hue lights** (core 0.46.0, Plus 0.40.0): all core. The core's new root file `lights.js` is in `FILES` in `scripts/build-server.js`. Hue pairing is server-wide (`DATA_DIR/lights.json`), so on lanternrpg.party the bridge pairs with the XPS (Flick's bridge is on its network).
 
 ## Rules
 
