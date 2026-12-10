@@ -3,6 +3,7 @@
 import { RULESET_INFO } from '/rules/references.js';
 import { settingsFor } from '/shared/settings.js';
 import { initPages } from './home-pages.js';
+import { showCampaignPage } from '/js/campaign.js';
 import { THEMES, applyTheme, savedTheme } from '/js/themes.js';
 
 applyTheme(savedTheme()); // this browser's last theme straight away; the login's comes after
@@ -237,10 +238,12 @@ function gameCard(g) {
           ${g.other
             ? `<button class="btn primary" data-takeover="${esc(g.room)}">Run as GM</button><span class="muted small">${g.gms?.length ? `GM: ${esc(g.gms.join(', '))}` : 'No GM yet'}</span>`
             : `<a class="launch" href="${playUrl(g.room)}">Launch game</a>
+          <button class="btn ghost small-btn" data-campaign="${esc(g.room)}" title="The description, the next game, the recap and the write-ups">Campaign page</button>
           <a class="btn ghost small-btn" href="#forum/b/${encodeURIComponent(`game:${g.room}`)}" title="This game's own board: only its players see it">Board</a>
           ${g.poll ? `<button class="btn ${g.poll.answered || g.role === 'gm' ? 'ghost' : 'primary'} small-btn" data-poll="${esc(g.room)}">📅 ${g.role === 'gm' ? 'Date poll' : g.poll.answered ? 'Dates' : 'Vote on dates'}</button>`
             : g.role === 'gm' ? `<button class="btn ghost small-btn" data-poll="${esc(g.room)}" title="Offer some dates and let the players say which work">📅 Find a date</button>` : ''}
-          ${g.role === 'gm' || me.admin ? `<button class="btn ghost small-btn" data-manage="${esc(g.room)}" title="Players and invite links">Players &amp; invites</button>` : ''}`}
+          ${g.role === 'gm' || me.admin ? `<button class="btn ghost small-btn" data-manage="${esc(g.room)}" title="Players and invite links">Players &amp; invites</button>
+          <button class="btn ghost small-btn danger-text" data-delete="${esc(g.room)}" data-title="${esc(g.title || g.room)}" title="Delete this game for everyone">🗑</button>` : ''}`}
         </div>
       </div>
     </article>`;
@@ -251,7 +254,36 @@ $('#games').addEventListener('click', (e) => {
   if (b) openGame(b.dataset.manage);
   const p = e.target.closest('[data-poll]');
   if (p) openPoll(p.dataset.poll);
+  const del = e.target.closest('[data-delete]');
+  if (del) deleteGame(del.dataset.delete, del.dataset.title);
+  const cp = e.target.closest("[data-campaign]");
+  if (cp) openCampaign(cp.dataset.campaign);
 });
+
+// ---------- deleting a game (GM or admin): asks for its short name first ----------
+async function deleteGame(room, title) {
+  const typed = prompt(`Delete “${title}” for everyone? Its scenes, sheets, notes and chat go with it, and its players lose it from Your games.\n\nType ${room} to confirm:`);
+  if (typed == null) return;
+  if (typed.trim().toLowerCase() !== room) { toast('That didn’t match, so nothing was deleted', true); return; }
+  try {
+    await api(`/api/games/${encodeURIComponent(room)}/delete`, { confirm: room });
+    toast(`“${title}” is deleted. An admin can still get its files back from the server's deleted folder.`);
+    loadGames();
+  } catch (er) { toast(er.message, true); }
+}
+
+// ---------- a game's campaign page, read from here (the same page as in the game, without the editing) ----------
+async function openCampaign(room) {
+  const dlg = $('#dlg-campaign');
+  $('#campaign-body').innerHTML = '<p class="muted">Loading…</p>';
+  $('#campaign-launch').href = playUrl(room);
+  dlg.showModal();
+  try {
+    const r = await fetch(`/api/games/${encodeURIComponent(room)}/page`, { credentials: 'same-origin' }).then((x) => x.json());
+    if (r.error) throw new Error(r.error);
+    showCampaignPage($('#campaign-body'), r.page, { banner: r.banner });
+  } catch (er) { $('#campaign-body').innerHTML = `<p class="error">${esc(er.message || 'That page didn’t load')}</p>`; }
+}
 
 // ---------- date polls: the GM offers dates, players say yes / maybe / no, the GM picks one ----------
 let pollRoom = null;

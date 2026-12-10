@@ -360,3 +360,9 @@ body.home .dash, body.home #gate { position: relative; z-index: 1; }
 @media (max-width: 640px) { .sp-fields { grid-template-columns: 1fr; } }
 .plugin-mark { font-size: 54px; filter: drop-shadow(0 4px 10px #0008); } .mod-use select { max-width: 220px; }
 .mod-cover.plugin { display: grid; place-items: center; height: 140px; }
+
+/* a game's campaign page, read from Your games (the core's campaign.js draws it; app.css styles it) */
+.campaign-dlg { width: min(900px, 96vw); max-height: 92vh; padding: 0 16px 16px; }
+.campaign-dlg .dlg-head { gap: 8px; z-index: 2; }
+.campaign-dlg .grow { flex: 1; }
+.danger-text { color: #e07a6b; }

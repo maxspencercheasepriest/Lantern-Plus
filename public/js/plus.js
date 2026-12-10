@@ -10,7 +10,7 @@ const socket = window.__lanternSocket;
 // ---------- who you are comes from your login: skip the join form ----------
 const params = new URLSearchParams(location.search);
 fetch('/api/auth/status').then((r) => (r.ok ? r.json() : null)).then((st) => {
-  if (!st?.accounts) return;
+  if (!st?.accounts || params.get('display')) return; // a table display has its own key, no login
   const room = params.get('room');
   if (!st.user || !room) {
     location.href = st.user ? '/home.html' : `/home.html?next=${encodeURIComponent(location.pathname + location.search)}`;

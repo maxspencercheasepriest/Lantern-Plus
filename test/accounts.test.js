@@ -591,3 +591,36 @@ test('ACCOUNTS=1: game plugins in the marketplace — publish from a table, turn
   assert.equal((await b.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
   assert.ok((await b.req('/api/plugins/publish', { key, visibility: 'private' })).data.error);
 });
+
+test('ACCOUNTS=1: a game’s campaign page from Your games, the table display without a login, deleting a game', async () => {
+  const gm = browser('10.9.0.1'), pl = browser('10.9.0.2'), tvb = browser('10.9.0.3');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await gm.req('/api/games', { room: 'hallow' })).data.room, 'hallow');
+  const inv = (await gm.req('/api/games/hallow/invites', { role: 'player' })).data;
+  assert.equal((await pl.req('/api/auth/register', { invite: inv.code, name: 'Wren', password: 'wren-pass-1' })).status, 200);
+  const gs = gm.socket(), ps = pl.socket(), tv = tvb.socket();
+  try {
+    await emit(gs, 'join', { room: 'hallow' });
+    await emit(ps, 'join', { room: 'hallow' });
+    for (let i = 0; i < 5; i++) await emit(ps, 'chat:send', { text: `Wren says something long enough to remember, number ${i}` });
+    const { day } = await emit(gs, 'recap:days', {});
+    assert.ok((await emit(gs, 'recap:save', { day, text: 'Previously: the hallway.', publish: true })).ok);
+    await new Promise((r) => setTimeout(r, 100));
+    // the page, from Your games
+    const pg = await pl.req('/api/games/hallow/page');
+    assert.equal(pg.data.page.recap.text, 'Previously: the hallway.');
+    assert.equal((await tvb.req('/api/games/hallow/page')).status, 401);
+    // the table display joins with its key, no login needed
+    const { path: link } = await emit(gs, 'display:link', {});
+    const key = new globalThis.URL(link, 'http://x').searchParams.get('display');
+    assert.ok((await emit(tv, 'join', { room: 'hallow', display: key })).display);
+    // deleting: GMs only, with the name typed
+    assert.equal((await pl.req('/api/games/hallow/delete', { confirm: 'hallow' })).status, 403);
+    assert.equal((await gm.req('/api/games/hallow/delete', { confirm: 'nope' })).status, 400);
+    assert.match((await emit(gs, 'room:delete', { confirm: 'hallow' })).error, /Your games/);
+    const r = await gm.req('/api/games/hallow/delete', { confirm: 'hallow' });
+    assert.equal(r.status, 200);
+    assert.ok(!(await pl.req('/api/me/games')).data.games.some((g) => g.room === 'hallow'));
+    assert.equal((await gm.req('/api/games/hallow/page')).status === 200 && !(await gm.req('/api/me/games')).data.games.some((g) => g.room === 'hallow'), true);
+  } finally { gs.close(); ps.close(); tv.close(); }
+});

@@ -28,7 +28,7 @@ const clip = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().s
 export function mountRoutes(core, plus) {
   const {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
-    rooms, getRoom, save, persisted, normalPage, sendPage, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
+    rooms, getRoom, save, persisted, normalPage, sendPage, pageFor, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
   const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {} } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
@@ -570,6 +570,30 @@ export function mountRoutes(core, plus) {
     const av = accounts.avatars();
     return { ...p, scores: pollScores(p), mine: p.answers[name] || {}, people: accounts.membersOf(room).map((m) => ({ name: m.name, role: m.role, avatar: av[m.name] || null, answered: !!p.answers[m.name] })) };
   };
+  // delete a game: everyone's membership, its invites, listing and date poll, then its files (into deleted/)
+  app.post('/api/games/:room/delete', ...body, ...manager, (req, res) => {
+    const room = req.params.room;
+    if (String(req.body?.confirm || '') !== room) return res.status(400).json({ error: 'Type the game’s short name to confirm' });
+    if (!core.deleteRoom) return res.status(400).json({ error: 'This server is too old for that' });
+    try {
+      for (const m of accounts.membersOf(room)) accounts.setRole(m.name, room, null);
+      for (const i of accounts.invitesFor(room)) accounts.revokeInvite(i.code);
+      try { lfg.remove(room); } catch { /* not listed */ }
+      try { schedule.closePoll(room); } catch { /* none */ }
+      let folder = null;
+      try { folder = core.deleteRoom(room); } catch (e) { if (!/no campaign/i.test(e.message)) throw e; } // never opened: nothing on disk
+      log(`${req.user.name} deleted the game ${room}${folder ? ` (files in ${folder})` : ''}`);
+      res.json({ ok: true, folder });
+    } catch (e) { fail400(res, e); }
+  });
+
+  // the game's campaign page, to read from Your games without going in (core 0.48.0's pageFor)
+  app.get('/api/games/:room/page', ...member, (req, res) => {
+    if (!pageFor) return res.status(404).json({ error: 'This server is too old for that' });
+    const room = getRoom(req.params.room);
+    const page = pageFor(room);
+    res.set('Cache-Control', 'no-cache').json({ page, banner: page.banner || (page.thumb ? `/api/games/${encodeURIComponent(req.params.room)}/thumb` : '') });
+  });
   app.get('/api/games/:room/poll', ...member, (req, res) => res.set('Cache-Control', 'no-cache').json({ poll: pollFor(req.params.room, req.user.name) }));
   app.post('/api/games/:room/poll', ...body, ...manager, (req, res) => {
     try { schedule.openPoll(req.params.room, req.user.name, req.body?.dates, req.body?.note); res.json({ poll: pollFor(req.params.room, req.user.name) }); } catch (e) { fail400(res, e); }
