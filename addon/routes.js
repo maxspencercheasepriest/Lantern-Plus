@@ -257,6 +257,21 @@ export function mountRoutes(core, plus) {
     for (const p of m.pdfs || []) if (p.share === 'all' && library.get(p.id)) library.update(p.id, id, { share: 'all' });
     modules.seen(user.name, moduleId);
   }
+  // Convention runs are independent copies; the source campaign is never reset.
+  app.post('/api/games/:room/convention', ...body, ...manager, (req,res)=>{
+    try {
+      const source=savedRoom(req.params.room);
+      if(!source) throw Error('Save the source campaign first');
+      const id='con-'+crypto.randomBytes(8).toString('hex');
+      const title=clip(req.body?.title,80)||titleOf(req.params.room,source);
+      const snap=moduleSnapshot(source,{gms:gmsOf(req.params.room,source)});
+      const game=gameFromModule(snap,{id,title,gm:req.user.name});
+      fs.writeFileSync(path.join(ROOMS_DIR,id+'.json'),JSON.stringify(game),{flag:'wx'});
+      accounts.setRole(req.user.name,id,'gm');
+      const invite=accounts.createInvite(id,'player',req.user.name);
+      res.json({room:id,invite:invite.code,expires:invite.expires});
+    }catch(e){fail400(res,e)}
+  });
   const mod = (req, res) => { const m = modules.get(req.params.id); if (!m) { res.status(404).json({ error: "That module isn't here any more" }); return null; } return m; };
   const mine = (req, m) => m.author === req.user.name || m.importedBy === req.user.name || req.user.admin;
 
