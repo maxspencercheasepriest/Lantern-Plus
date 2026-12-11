@@ -83,6 +83,8 @@ body.home { overflow: auto; height: auto; min-height: 100%; }
 .game-actions .launch:hover { text-decoration: underline; }
 .small-btn { padding: 3px 9px; font-size: 12px; }
 .profile { display: grid; gap: 14px; position: sticky; top: 14px; }
+/* one column (phones, narrow windows): the profile sits above the games and scrolls with the page, never over them */
+@media (max-width: 860px) { .profile { position: static; } }
 .profile-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 .profile-card h3 { margin: 0; font: 600 15px var(--display); }
 .profile-top { display: flex; gap: 12px; align-items: center; }
