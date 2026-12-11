@@ -207,6 +207,7 @@ async function loadGames() {
     .sort((a, b) => (upcoming(b) - upcoming(a)) || (upcoming(a) ? Date.parse(a.nextSession) - Date.parse(b.nextSession) : b.played - a.played));
   box.innerHTML = sorted.map(gameCard).join('');
   renderProfile(data.games, data.dice, data.streak);
+  showMyStorage();
   // admins: every other campaign on the server
   const others = data.others || [];
   $('#others-section').hidden = !others.length;
@@ -812,6 +813,15 @@ async function renderStorage(fresh = false) {
     <p class="muted small">A game counts for its GM (split if it has several), with the pictures, music and PDFs it uses. Something used in two places is split between them, so it all adds up. Counted ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
       <button class="btn ghost small-btn" id="stor-fresh">Count again</button></p>`;
   $('#stor-fresh').onclick = () => renderStorage(true);
+}
+/** "Storage used" on the profile card: your games, pictures, PDFs and vault on the server's drive. */
+async function showMyStorage() {
+  const dd = $('#me-storage');
+  if (!dd) return;
+  try {
+    const r = await api('/api/me/storage');
+    dd.innerHTML = `<a href="#account" class="linkish" title="Games you GM (with their pictures, music and PDFs), your vault, photo and designs. See the Account page for each game">${bytes(r.me.bytes)}</a>`;
+  } catch { dd.textContent = '—'; }
 }
 async function renderMyStorage() {
   const box = $('#acct-storage');

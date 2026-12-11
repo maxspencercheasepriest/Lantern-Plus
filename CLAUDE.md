@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.45.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.46.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -8,7 +8,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.50.0, since Plus 0.45.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.51.0, since Plus 0.46.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -68,7 +68,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Device API** (core 0.49.0, Plus 0.43.0): all core; its new root file `devices.js` is in `FILES` in `scripts/build-server.js`. `/api/device/*` uses its own per-game keys, not logins, so gadgets need no account; Plus adds no login check in front of it.
 
-- **Disk space per account, folders inside folders, map layers** (core 0.50.0, Plus 0.45.0; Flick asked 11 Dec 2026 to know how much of the SSD each user uses). `addon/storage.js` (`storageReport({dataDir, users, docs, mods, chars, titles})`: walks DATA_DIR once; each file goes to what uses it: `rooms/<game>.*` → the game, `library/<pdf>.*` → `doc.room` (core 0.50.0 records it) else the games it's shared in else `doc.by`, `modules/<id>/` → its author, `/uploads/<file>` → every game save, account record, vault character list or module snapshot that mentions it; a game → its GMs (split), a shared file split between users, so people + "not anyone's" = the folder. `driveOf` = `fs.statfsSync`. `storageCounter` caches 2 min.) Routes `GET /api/admin/storage` (`?fresh=1`), `GET /api/me/storage` (your row). Home: People window `#storage-section` (`renderStorage`: drive bar, a row per account with its games), Account page `#acct-storage` (`renderMyStorage`). Tests: `test/storage.test.js`. Note folders and map layers are all core.
+- **Disk space per account, folders inside folders, map layers** (core 0.50.0, Plus 0.45.0; Flick asked 11 Dec 2026 to know how much of the SSD each user uses). `addon/storage.js` (`storageReport({dataDir, users, docs, mods, chars, titles})`: walks DATA_DIR once; each file goes to what uses it: `rooms/<game>.*` → the game, `library/<pdf>.*` → `doc.room` (core 0.50.0 records it) else the games it's shared in else `doc.by`, `modules/<id>/` → its author, `/uploads/<file>` → every game save, account record, vault character list or module snapshot that mentions it; a game → its GMs (split), a shared file split between users, so people + "not anyone's" = the folder. `driveOf` = `fs.statfsSync`. `storageCounter` caches 2 min.) Routes `GET /api/admin/storage` (`?fresh=1`), `GET /api/me/storage` (your row). Home: People window `#storage-section` (`renderStorage`: drive bar, a row per account with its games), Account page `#acct-storage` (`renderMyStorage`). Tests: `test/storage.test.js`. Note folders and map layers are all core. Plus 0.46.0: **Storage used** on Your games' profile card (`#me-storage`, `showMyStorage` → `/api/me/storage`, links to the Account page); core 0.51.0's phone view (character sheet first) is all core.
 
 ## Rules
 
