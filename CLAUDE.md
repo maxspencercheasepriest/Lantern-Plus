@@ -77,6 +77,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Test-run updates (planned with Flick 11 Dec 2026, "not yet": don't build until he asks).** People window: *Update ▸ Test it* downloads the new version and starts it on a spare port with a **copy** of DATA_DIR (never two servers on the live data: rooms live in memory and both would write the same saves); checks tick off live (starts, accounts load, every campaign opens, home/game pages load, a test player joins and rolls); an admin-only link to poke the test copy; **Go** (greyed out if a check failed) = live server flushes saves and hands port 3000 to the new one (a few seconds of reconnecting); **Cancel** throws the copy away; warn on Go if a game has people in it; **Go back to the previous version** afterwards (the existing `app.old` rollback in start.mjs only covers a version that won't start). A second machine as warm standby was mentioned as a bigger, later job.
 
+- **Lantern Table for cons and events** (future list, Flick 11 Dec 2026): the core's planned touch-screen + NFC minis table (see the core's backlog). Flick sees it as a killer app for conventions; it must be slick and cheap. When it's built, think about Plus's events (seats, sign-ups) feeding a table: a con table that players join by tapping their mini.
+
 ## Rules
 
 - This repo is private and **all rights reserved** (no licence). Never copy its code into the core.
