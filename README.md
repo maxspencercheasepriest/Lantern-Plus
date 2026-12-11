@@ -15,6 +15,7 @@ The core runs on its own (the desktop app, `npm start`) and knows nothing about 
 | `addon/index.js` | the add-on: `lanternPlus(opts)` → `setup`, `join`, `socket`, `playTime`, `stop`, `clientScripts` |
 | `addon/routes.js` | the HTTP side: logins, Your games, invites, people, the server's admin page, bringing campaigns in, marketplace, vault, LFG |
 | `addon/accounts.js`, `community.js`, `serveredition.js` | accounts; modules, vault and LFG stores; backups, updates, the temporary address |
+| `addon/storage.js` | disk space: how much each account uses, and how full the drive is (People ▸ Disk space, Account page) |
 | `public/` | `/home.html` (Your games and the other pages), `/lfg.html` (public), `/plus/js/plus.js` (on the table page) |
 | `server-edition/`, `scripts/build-server.js` | the Lantern Server package |
 | `start-dev.js` | the core with the add-on, for development and the tests |

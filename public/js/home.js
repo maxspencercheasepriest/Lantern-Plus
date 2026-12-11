@@ -660,6 +660,7 @@ async function loadAccount() {
   $('#acct-devices').textContent = d.devices > 1 ? `You're logged in on ${d.devices} devices (or browsers).` : "You're only logged in here.";
   $('#acct-logout-others').hidden = d.devices < 2;
   $('#acct-saved').textContent = '';
+  renderMyStorage();
 }
 $('#acct-profile').onsubmit = async (e) => {
   e.preventDefault();
@@ -768,7 +769,60 @@ $('#password-form').onsubmit = async (e) => {
 };
 
 // ---------- admin: people ----------
-$('#btn-admin').onclick = async () => { $('#admin-error').textContent = ''; await renderAdmin(); renderServer(); renderPlugins(); $('#dlg-admin').showModal(); };
+$('#btn-admin').onclick = async () => { $('#admin-error').textContent = ''; await renderAdmin(); renderServer(); renderPlugins(); renderStorage(); $('#dlg-admin').showModal(); };
+
+// ----- disk space: how much each account uses (addon/storage.js) -----
+const bytes = (n) => {
+  if (!n) return '0 MB';
+  const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  const v = n / 1024 ** i;
+  return `${i ? (v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)) : Math.round(v)} ${u[i]}`;
+};
+const pct = (a, b) => (b ? Math.max(a ? 0.5 : 0, Math.min(100, (a / b) * 100)) : 0);
+function driveBar(r) {
+  const d = r.drive;
+  if (!d) return `<p>Lantern is using <b>${bytes(r.total)}</b> (${r.files.toLocaleString()} files).</p>`;
+  const used = d.total - d.free, others = Math.max(0, used - r.total);
+  return `<div class="disk-bar" title="The whole drive">
+      <span class="disk-lantern" style="width:${pct(r.total, d.total)}%"></span><span class="disk-other" style="width:${pct(others, d.total)}%"></span></div>
+    <p class="small"><span class="key key-lantern"></span>Lantern <b>${bytes(r.total)}</b> · <span class="key key-other"></span>everything else on the drive ${bytes(others)} · <b>${bytes(d.free)} free</b> of ${bytes(d.total)} (${Math.round((d.free / d.total) * 100)}%)</p>
+    ${d.free / d.total < 0.1 ? '<p class="error">The drive is nearly full. Delete old games (or empty the bin, <code>deleted</code> in the campaigns folder), or move Lantern to a bigger drive.</p>' : ''}`;
+}
+async function renderStorage(fresh = false) {
+  const box = $('#storage-info');
+  if (!box) return;
+  if (fresh) box.querySelector('#stor-fresh')?.setAttribute('disabled', '');
+  let r;
+  try { r = await api(`/api/admin/storage${fresh ? '?fresh=1' : ''}`); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  const top = Math.max(1, ...r.users.map((u) => u.bytes));
+  const parts = (u) => [u.pdfs && `PDFs ${bytes(u.pdfs)}`, u.account && `photo and designs ${bytes(u.account)}`, u.vault && `vault ${bytes(u.vault)}`, u.modules && `published modules ${bytes(u.modules)}`].filter(Boolean).join(' · ');
+  box.innerHTML = `${driveBar(r)}
+    <ul class="rows storage-rows">${r.users.map((u) => `
+      <li><details><summary>
+        <span class="stor-name">${esc(u.name)}</span>
+        <span class="stor-bar"><span style="width:${pct(u.bytes, top)}%"></span></span>
+        <b class="stor-size">${bytes(u.bytes)}</b>
+        <span class="muted small stor-of">${r.drive ? (u.bytes / r.drive.total < 0.0001 ? 'under 0.01% of the drive' : `${(u.bytes / r.drive.total * 100).toFixed(2)}% of the drive`) : `${Math.round(pct(u.bytes, r.total))}% of Lantern`}</span></summary>
+        <div class="stor-more">
+          ${u.games.length ? `<ul class="stor-games">${u.games.map((g) => `<li><span>${esc(g.title)}</span><span class="muted small">${g.gms > 1 ? `shared by ${g.gms} GMs · ` : ''}${g.pdfs ? `PDFs ${bytes(g.pdfs)} · ` : ''}</span><b>${bytes(g.bytes)}</b></li>`).join('')}</ul>` : '<p class="muted small">Doesn\'t GM any games.</p>'}
+          ${parts(u) ? `<p class="muted small">${parts(u)}</p>` : ''}
+        </div></details></li>`).join('')}</ul>
+    ${r.unlinked.length ? `<p class="muted small">Not anyone's: ${r.unlinked.map((x) => `${esc(x.label)} ${bytes(x.bytes)}${x.key === 'rooms' && r.orphanGames.length ? ` (${r.orphanGames.slice(0, 6).map((g) => esc(g.title)).join(', ')}${r.orphanGames.length > 6 ? '…' : ''})` : ''}`).join(' · ')}</p>` : ''}
+    <p class="muted small">A game counts for its GM (split if it has several), with the pictures, music and PDFs it uses. Something used in two places is split between them, so it all adds up. Counted ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+      <button class="btn ghost small-btn" id="stor-fresh">Count again</button></p>`;
+  $('#stor-fresh').onclick = () => renderStorage(true);
+}
+async function renderMyStorage() {
+  const box = $('#acct-storage');
+  if (!box) return;
+  let r;
+  try { r = await api('/api/me/storage'); } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
+  const u = r.me;
+  box.innerHTML = `<p>Your games and things use <b>${bytes(u.bytes)}</b>${r.drive ? ` of the server's drive (${bytes(r.drive.free)} free)` : ''}.</p>
+    ${u.games.length ? `<ul class="stor-games">${u.games.map((g) => `<li><span>${esc(g.title)}</span><span class="muted small">${g.pdfs ? `PDFs ${bytes(g.pdfs)}` : ''}</span><b>${bytes(g.bytes)}</b></li>`).join('')}</ul>` : ''}
+    <p class="muted small">Games you GM count here, with their pictures, music and PDFs${u.vault ? `; your vault ${bytes(u.vault)}` : ''}${u.account ? `; your photo and designs ${bytes(u.account)}` : ''}${u.modules ? `; modules you published ${bytes(u.modules)}` : ''}.</p>`;
+}
 
 // ---------- server plugins (People window): Discord and friends ----------
 let splugins = [];

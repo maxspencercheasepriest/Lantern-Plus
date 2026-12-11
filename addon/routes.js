@@ -14,6 +14,7 @@ import { SERVER_BOARDS, REACTIONS, gameBoard, isGameBoard } from './forum.js';
 import { pollScores } from './schedule.js';
 import { streakOf } from './seasons.js';
 import { EVENTS as SP_EVENTS } from './serverplugins.js';
+import { storageCounter } from './storage.js';
 
 const HERE_R = path.dirname(fileURLToPath(import.meta.url));
 // the core's dice and token designs (shared/), next to its server.js: app/ in a package, core/ in this repo
@@ -1025,6 +1026,25 @@ export function mountRoutes(core, plus) {
   // ----- admin -----
   app.get('/api/admin/users', ...adminOnly, (req, res) => {
     res.json({ users: accounts.listUsers(), campaigns: listCampaigns(DATA_DIR).map((c) => c.id), openSignup: accounts.openSignup });
+  });
+  // disk space: how much each account uses, and how full the drive is (storage.js)
+  const storage = storageCounter(() => ({
+    dataDir: DATA_DIR,
+    users: accounts.data.users,
+    docs: (() => { try { return library.docs || []; } catch { return []; } })(),
+    mods: modules.mods,
+    chars: vault.store.data.chars,
+    titles: Object.fromEntries(listCampaigns(DATA_DIR).map((c) => [c.id, c.title || c.name || c.id])),
+  }));
+  app.get('/api/admin/storage', ...adminOnly, (req, res) => {
+    try { res.set('Cache-Control', 'no-cache').json(storage(req.query.fresh === '1')); } catch (e) { fail400(res, e); }
+  });
+  app.get('/api/me/storage', signedIn, (req, res) => {
+    try {
+      const r = storage();
+      const mine = r.users.find((u) => u.name.toLowerCase() === req.user.name.toLowerCase()) || { name: req.user.name, bytes: 0, account: 0, vault: 0, modules: 0, pdfs: 0, games: [] };
+      res.set('Cache-Control', 'no-cache').json({ at: r.at, drive: r.drive, total: r.total, me: mine });
+    } catch (e) { fail400(res, e); }
   });
   app.post('/api/admin/settings', ...body, ...adminOnly, (req, res) => {
     if ('openSignup' in (req.body || {})) accounts.setOpenSignup(!!req.body.openSignup);
