@@ -7,6 +7,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 ## How it fits together
 
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
+- **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
 - `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.51.0, since Plus 0.46.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
