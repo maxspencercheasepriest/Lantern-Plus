@@ -397,6 +397,21 @@ $('#new-game').onsubmit = async (e) => {
   const f = e.target;
   try {
     const v = f.ruleset.value;
+    const file = f.roll20?.files?.[0];
+    if (file) {
+      if (v.startsWith('module:')) throw new Error('Pick a game system (not a module) for a Roll20 campaign');
+      const fd = new FormData();
+      fd.append('title', f.title.value.trim());
+      fd.append('ruleset', v);
+      fd.append('file', file, file.name);
+      $('#new-error').textContent = 'Sending the file…';
+      const res = await fetch('/api/games/roll20', { method: 'POST', credentials: 'same-origin', body: fd });
+      let d = {};
+      try { d = await res.json(); } catch { /* not JSON */ }
+      if (!res.ok) throw new Error(d.error || `That didn't work (${res.status})`);
+      location.href = playUrl(d.room);
+      return;
+    }
     const r = await api('/api/games', v.startsWith('module:') ? { title: f.title.value.trim(), module: v.slice(7) } : { title: f.title.value.trim(), ruleset: v });
     location.href = playUrl(r.room);
   } catch (err) { $('#new-error').textContent = err.message; }
