@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.50.1** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.51.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -9,7 +9,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 - **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.55.1, commit f91f186, since Plus 0.50.1): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.56.0, commit 502e50f, since Plus 0.51.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -80,6 +80,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Roll20 export add-on 1.1.0** (core 6b70c4f, Plus 0.49.2): all core (`tools/roll20-export/`, copied by `scripts/build-server.js`). Loads every page, fetches missing stats, saves a real file through `chrome.downloads`. 0.49.3 (core 0.54.2): imported sheets draw (blank sheet laid under their data), bios decoded, page previews as map backgrounds; all core. **0.50.1 (core 0.55.1): a new game from a Roll20 export** (Flick asked 15 Dec 2026 to upload the export "as a zip/lantern file as a campaign"): *Create new game* has an optional **From Roll20** file (`.lantern.json` or a zip with it inside); home.js posts it as multipart to `POST /api/games/roll20` {title, ruleset, file} (signed in; `core.readRoll20File`, name must be free, `blankGame()` shared with `/api/games`, then `core.importRoll20(id, data)` in the background: pictures download, then maps/sheets/notes appear). Test at the end of the photos test in `test/accounts.test.js`.
 
 - **Traveller life path builder** (core 0.54.3, Plus 0.49.4): all core (Sheets ▸ Quick character ▸ Build step by step instead…; `shared/travlifepath.js` is under `shared/**`, so no new `FILES`).
+
+- **Token parts and NPC token generator** (core 0.56.0, Plus 0.51.0): all core (token designer ▸ Make from parts…, 452 parts in `public/tokenparts/`, copied with `public` by `scripts/build-server.js`; see the core's CLAUDE.md). Flick's account-page token designer gets it for free.
 
 ## Backlog
 
