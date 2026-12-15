@@ -220,21 +220,44 @@ export function mountRoutes(core, plus) {
     if (!saved && fromModule) {
       try { startFromModule(fromModule, id, title, req.user); } catch (e) { accounts.setRole(req.user.name, id, null); return fail400(res, e); }
     } else if (!saved) {
-      const room = getRoom(id);
-      if (title) room.page = { ...normalPage(room.page), title };
-      // "swade:deadlands" = a game system and a setting on top of it
-      const [rs, setting] = String(req.body?.ruleset || '').split(':');
-      if (RULESETS[rs]) {
-        room.settings.ruleset = rs;
-        if (SET.okSetting(rs, setting)) {
-          room.settings.setting = setting;
-          if (SET.SETTINGS[setting].theme) room.settings.theme = SET.SETTINGS[setting].theme;
-        }
-        for (const sc of room.scenes) if (!sc.map.image) Object.assign(sc.map, RULESETS[rs].grid);
-      }
-      save(room);
+      blankGame(id, title, req.body?.ruleset);
     }
     res.json({ room: id });
+  });
+  function blankGame(id, title, ruleset) {
+    const room = getRoom(id);
+    if (title) room.page = { ...normalPage(room.page), title };
+    // "swade:deadlands" = a game system and a setting on top of it
+    const [rs, setting] = String(ruleset || '').split(':');
+    if (RULESETS[rs]) {
+      room.settings.ruleset = rs;
+      if (SET.okSetting(rs, setting)) {
+        room.settings.setting = setting;
+        if (SET.SETTINGS[setting].theme) room.settings.theme = SET.SETTINGS[setting].theme;
+      }
+      for (const sc of room.scenes) if (!sc.map.image) Object.assign(sc.map, RULESETS[rs].grid);
+    }
+    save(room);
+    return room;
+  }
+
+  // A new game straight from a Roll20 export (the add-on's .lantern.json, or a zip with it inside).
+  // The game is made at once; the pictures come down from Roll20 and the maps, characters and
+  // handouts appear in it over the next minute or two (core.importRoll20).
+  const roll20Upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 200 * 1024 * 1024, files: 1 } });
+  app.post('/api/games/roll20', signedIn, (req, res, next) => roll20Upload.single('file')(req, res, (err) => (err ? res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That file is too big (200 MB at most)' : "That file didn't upload" }) : next())), (req, res) => {
+    if (typeof core.importRoll20 !== 'function') return res.status(501).json({ error: 'This server needs updating before it can import from Roll20' });
+    const data = core.readRoll20File(req.file?.buffer);
+    if (!data) return res.status(400).json({ error: 'Choose the .lantern.json file the Roll20 add-on saved, or a zip with it inside' });
+    const title = str(req.body?.title, 80).trim() || str(data.campaign?.name, 80).trim();
+    const id = slugOf(title);
+    if (!okRoomId(id)) return res.status(400).json({ error: 'Give the game a name (letters or numbers)' });
+    if (accounts.roomTaken(id) || fs.existsSync(path.join(ROOMS_DIR, `${id}.json`)) || rooms.has(id)) return res.status(409).json({ error: 'There’s already a game with that name: pick another' });
+    accounts.setRole(req.user.name, id, 'gm');
+    blankGame(id, title, String(req.body?.ruleset || '').startsWith('module:') ? '' : req.body?.ruleset);
+    core.importRoll20(id, data).catch(() => {});
+    log(`  ${req.user.name} started "${title}" from a Roll20 export`);
+    res.json({ room: id, pages: (data.pages || []).length, characters: (data.characters || []).length, handouts: (data.handouts || []).length });
   });
 
   // ----- marketplace, library, character vault, looking for group (community.js) -----

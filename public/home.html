@@ -285,6 +285,8 @@
     <form id="new-game" class="stack">
       <label>Name <input name="title" required maxlength="80" placeholder="e.g. Forest of Fear" autocomplete="off"></label>
       <label>Game <select name="ruleset"><option value="">Choose later</option><optgroup label="Game systems" data-systems></optgroup><optgroup label="From your library" data-library hidden></optgroup></select></label>
+      <label>From Roll20 <span class="muted small">(optional)</span> <input type="file" name="roll20" accept=".json,.zip,application/json,application/zip"></label>
+      <p class="muted small">The file the <i>Lantern export</i> add-on saved in Roll20 (<code>.lantern.json</code>), or a zip with it inside. Its maps, characters and handouts go into the new game.</p>
       <p class="muted small" id="ready-about" hidden></p>
       <p class="muted small">You'll be its GM. Invite players from its card once it's made.</p>
       <button class="btn primary" type="submit">Create and launch</button>

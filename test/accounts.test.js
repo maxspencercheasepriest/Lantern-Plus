@@ -285,6 +285,40 @@ test('ACCOUNTS=1: profile photos — real pictures only, shown to signed-in peop
   assert.deepEqual((await gm.req('/api/avatars')).data.avatars, {});
 });
 
+test('ACCOUNTS=1: a new game from a Roll20 export (plain or zipped)', async () => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const gm = browser('198.51.100.27'), stranger = browser('198.51.100.28');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  const exp = { format: 'lantern-roll20', version: 1, campaign: { name: 'Old Campaign' },
+    pages: [{ id: 'p1', name: 'Starport', width: 10, height: 8, graphics: [], paths: [], doors: [] }],
+    characters: [{ id: 'c1', name: 'Vass Hades', bio: '%3Cp%3EA%20marine%3C%2Fp%3E', attribs: [] }], handouts: [{ id: 'h1', name: 'Clue', notes: 'Look' }] };
+  const send = (who, bytes, fields) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    fd.append('file', new Blob([bytes]), 'export.zip');
+    return fetch(`${URL}/api/games/roll20`, { method: 'POST', body: fd, headers: who.cookie ? { cookie: who.cookie } : {} });
+  };
+  const zip = zipSync({ 'roll20/old.lantern.json': strToU8(JSON.stringify(exp)) });
+  assert.equal((await send(stranger, zip, { title: 'Nope' })).status, 401, 'log in first');
+  assert.equal((await send(gm, strToU8('{"format":"other"}'), { title: 'Nope' })).status, 400, 'not an export');
+  const r = await send(gm, zip, { title: 'From Roll20', ruleset: 'traveller' });
+  const d = await r.json();
+  assert.equal(r.status, 200, d.error);
+  assert.equal(d.room, 'from-roll20');
+  assert.equal(d.characters, 1);
+  assert.equal((await send(gm, strToU8(JSON.stringify(exp)), { title: 'From Roll20' })).status, 409, 'the name is taken now');
+  const s = gm.socket();
+  try {
+    const sheets = new Promise((res) => s.on('sheets', (list) => { if (list.some((x) => x.data?.name === 'Vass Hades')) res(list); }));
+    const j = await emit(s, 'join', { room: 'from-roll20' });
+    assert.ok(j.ok, j.error);
+    const list = await sheets;
+    const vass = list.find((x) => x.data.name === 'Vass Hades');
+    assert.equal(vass.system, 'traveller');
+    assert.match(vass.data.notes, /A marine/);
+  } finally { s.close(); }
+});
+
 test('ACCOUNTS=1: earned dice — the first game unlocks iron, the rest stay locked until played for', async () => {
   const gm = browser('198.51.100.31');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
