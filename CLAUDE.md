@@ -73,7 +73,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 - **Map effects** (core 0.52.0, Plus 0.47.0): all core (FX tool: fire, water, smoke, magic circles; explosion, spell, splash bursts).
 
-- **Traveller subsectors, sheet tidy-up, starship sheet** (core 0.53.0, Plus 0.48.0): all core (Scene bar ▸ Subsector… in Traveller games; `shared/subsector.js` is under `shared/**`, so no new `FILES`). Plus's pickers get the new `travship` sheet for free.
+- **Traveller subsectors, sheet tidy-up, starship sheet** (core 0.53.0, Plus 0.48.0): all core (Scene bar ▸ Subsector… in Traveller games; `shared/subsector.js` is under `shared/**`, so no new `FILES`). Plus's pickers get the new `travship` sheet for free. The subsector window can also load a real subsector from Traveller Map (travellermap.com): the GM's browser fetches it, so the server (the XPS) needs nothing.
 
 ## Backlog
 
