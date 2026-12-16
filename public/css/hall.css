@@ -1,0 +1,118 @@
+/* The Hall of Heroes: tiles and entries in each game's look. All our own CSS: no pictures. */
+.hall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; margin: 16px 0 30px; }
+.hall-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  padding: 26px 16px 18px; color: inherit; text-decoration: none; border-radius: 10px; overflow: hidden;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+a.hall-tile:hover { transform: translateY(-3px); }
+.hall-cardimg { width: 70%; max-width: 190px; aspect-ratio: 600 / 840; height: auto; border-radius: 10px; margin: 6px 0 8px; box-shadow: 0 6px 18px rgba(0,0,0,.45); background: rgba(0,0,0,.2); }
+.hall-head { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; opacity: .75; }
+.hall-name { font-size: 19px; font-weight: 700; line-height: 1.2; }
+.hall-facts, .hall-life, .hall-game { font-size: 12.5px; opacity: .8; }
+.hall-epitaph { font-style: italic; margin: 6px 4px 2px; line-height: 1.35; }
+.hall-vote { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; margin-top: 6px; opacity: .85; }
+.hall-game { margin-top: 2px; }
+.hall-flames { display: none; }
+
+/* monument: a carved stone with an arched top, two candles and a sprig of ivy */
+.hall-look-monument.hall-look-monument {
+  color: #ece6da; font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255,255,255,.07), transparent 40%),
+    repeating-radial-gradient(circle at 70% 80%, rgba(0,0,0,.05) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, #6d6a64, #4a4743 60%, #3a3835);
+  border-radius: 46% 46% 8px 8px / 16% 16% 8px 8px;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.12), inset 0 -10px 20px rgba(0,0,0,.35), 0 10px 24px rgba(0,0,0,.4);
+  padding-top: 40px;
+}
+.hall-look-monument .hall-name, .hall-look-monument .hall-head { text-shadow: 0 -1px 0 rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.18); }
+.hall-look-monument .hall-name { font-variant: small-caps; letter-spacing: .04em; }
+.hall-look-monument::before { /* ivy */
+  content: '❦'; position: absolute; left: 10px; bottom: 6px; font-size: 26px; color: #4f7a3f; transform: rotate(-20deg); opacity: .85;
+}
+.hall-look-monument .hall-flames { display: block; position: absolute; inset: 0; pointer-events: none; }
+.hall-look-monument .hall-flames i {
+  position: absolute; top: 16px; width: 8px; height: 14px; border-radius: 50% 50% 40% 40%;
+  background: radial-gradient(circle at 50% 70%, #fff6c8, #f2b33d 55%, rgba(242,120,40,0) 75%);
+  box-shadow: 0 0 14px 4px rgba(255,190,80,.35); animation: hall-flicker 2.6s infinite ease-in-out;
+}
+.hall-look-monument .hall-flames i::after { content: ''; position: absolute; left: 1px; top: 14px; width: 6px; height: 18px; background: #e9e1cf; border-radius: 1px; }
+.hall-look-monument .hall-flames i:first-child { left: 18px; }
+.hall-look-monument .hall-flames i:last-child { right: 18px; animation-delay: -1.3s; }
+@keyframes hall-flicker { 0%, 100% { transform: scale(1) rotate(-2deg); opacity: .95; } 40% { transform: scale(.88, 1.08) rotate(3deg); opacity: .8; } 70% { transform: scale(1.05, .92); } }
+@media (prefers-reduced-motion: reduce) { .hall-look-monument .hall-flames i { animation: none; } }
+
+/* book: an obituary column on old newsprint, double rules and a printer's type */
+.hall-look-book.hall-look-book {
+  color: #2b2216; font-family: 'Old Standard TT', Georgia, 'Times New Roman', serif;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.35), transparent 60%), linear-gradient(180deg, #efe4c7, #e2d2ab);
+  border-radius: 3px; border: 1px solid #b8a274;
+  box-shadow: 0 10px 22px rgba(0,0,0,.35), inset 0 0 40px rgba(120,90,40,.25);
+}
+.hall-look-book .hall-head { border-top: 3px double #2b2216; border-bottom: 3px double #2b2216; padding: 3px 0; width: 100%; font-weight: 700; letter-spacing: .3em; opacity: 1; }
+.hall-look-book .hall-name { font-size: 20px; text-transform: uppercase; letter-spacing: .06em; }
+.hall-look-book .hall-epitaph { font-size: 14px; }
+.hall-look-book .hall-vote { border-top: 1px solid #8f7a52; padding-top: 4px; width: 80%; }
+.hall-look-book .hall-cardimg { filter: sepia(.25); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+
+/* wall: a lit panel on a remembrance wall, names in a clean monospace, a faint scanline */
+.hall-look-wall.hall-look-wall {
+  color: #cfe9f2; font-family: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  background:
+    repeating-linear-gradient(0deg, rgba(120,220,255,.04) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #10202d, #091219 70%);
+  border: 1px solid rgba(90,200,240,.45); border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(70,190,240,.18), inset 0 0 30px rgba(70,190,240,.08);
+}
+.hall-look-wall .hall-head { color: #66d4f5; letter-spacing: .3em; }
+.hall-look-wall .hall-name { text-transform: uppercase; letter-spacing: .1em; font-size: 17px; text-shadow: 0 0 8px rgba(102,212,245,.6); }
+.hall-look-wall .hall-epitaph { font-style: normal; color: #9fd8e8; }
+.hall-look-wall .hall-epitaph::before { content: '> '; color: #66d4f5; }
+.hall-look-wall .hall-vote { color: #66d4f5; }
+
+/* plain */
+.hall-look-plain.hall-look-plain { background: var(--panel, #1d1b20); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+
+/* the Hall page and one entry */
+.hall-page h1 { margin-bottom: 4px; }
+.hall-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+.hall-tabs .btn.on { outline: 2px solid var(--accent, #e8a33d); }
+.hall-tabs select { max-width: 220px; }
+.hall-entry { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 28px; padding: 30px; text-align: left; align-items: start; border-radius: 12px; }
+.hall-entry .hall-cardimg { width: 100%; max-width: 300px; margin: 0; }
+.hall-entry .hall-name { font-size: 30px; }
+.hall-entry .hall-head { display: block; margin-bottom: 4px; }
+.hall-entry .hall-epitaph { display: block; font-size: 19px; margin: 12px 0; }
+.hall-entry h3 { color: inherit; margin: 18px 0 6px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.hall-entry .hall-remembered { line-height: 1.5; }
+.hall-entry.hall-look-monument { border-radius: 26% 26% 12px 12px / 8% 8% 12px 12px; padding-top: 56px; }
+.hall-tributes { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.hall-tributes li { padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.18); }
+.hall-look-book .hall-tributes li { background: rgba(120,90,40,.12); border-left: 3px solid #8f7a52; border-radius: 0; }
+.hall-look-wall .hall-tributes li { background: rgba(70,190,240,.07); border: 1px solid rgba(70,190,240,.25); }
+.hall-tributes .t-text { font-style: italic; }
+.hall-tributes .t-by { display: flex; gap: 6px; align-items: center; font-size: 12.5px; opacity: .85; margin-top: 4px; }
+.hall-tributes .t-by img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.hall-tributes .t-kind { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.hall-tributes button { font: inherit; font-size: 12px; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; opacity: .7; padding: 0 2px; }
+.hall-tribute-form { display: grid; gap: 8px; margin-top: 14px; }
+.hall-tribute-form textarea { width: 100%; min-height: 70px; }
+.hall-look-book .hall-tribute-form textarea, .hall-look-book .hall-tribute-form select { background: #f8f1df; color: #2b2216; }
+@media (max-width: 760px) { .hall-entry { grid-template-columns: 1fr; padding: 22px 16px; } .hall-entry .hall-cardimg { max-width: 220px; margin: 0 auto; } }
+
+/* at the table */
+.hall-win { padding: 12px; }
+.hall-win .hall-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin: 10px 0; }
+.hall-win .hall-tile { cursor: pointer; }
+.hall-gm { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.hall-gm .btn { font-size: 12px; padding: 3px 8px; }
+.hall-ballot { display: grid; gap: 14px; }
+.hall-ballot .ballot-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: start; padding: 10px; border-radius: 8px; background: rgba(0,0,0,.18); }
+.hall-ballot .ballot-row .hall-cardimg { width: 110px; margin: 0; }
+.hall-ballot .choices { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.hall-ballot .choices label { display: inline-flex; gap: 4px; align-items: center; padding: 4px 9px; border-radius: 99px; border: 1px solid rgba(255,255,255,.2); cursor: pointer; font-size: 13px; }
+.hall-ballot .choices input:checked + span { font-weight: 700; }
+.hall-fall-form { display: grid; gap: 10px; padding: 12px; }
+.hall-fall-form textarea { min-height: 70px; }
+.hall-entry a:not(.btn) { color: inherit; }

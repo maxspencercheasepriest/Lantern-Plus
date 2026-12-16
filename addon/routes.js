@@ -15,6 +15,7 @@ import { pollScores } from './schedule.js';
 import { streakOf } from './seasons.js';
 import { EVENTS as SP_EVENTS } from './serverplugins.js';
 import { storageCounter } from './storage.js';
+import { voteLine, LOOKS, TRIBUTE_KINDS } from './hall.js';
 
 const HERE_R = path.dirname(fileURLToPath(import.meta.url));
 // the core's dice and token designs (shared/), next to its server.js: app/ in a package, core/ in this repo
@@ -31,7 +32,7 @@ export function mountRoutes(core, plus) {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, pageFor, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {} } = plus;
+  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {}, hall, hallLook = () => 'plain' } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -593,6 +594,12 @@ export function mountRoutes(core, plus) {
     for (const r of lfg.requestsBy(fresh.name)) {
       if (r.decided && (r.status === 'accepted' || r.status === 'declined')) items.push({ kind: 'answer', at: r.decided, title: gameSummary(r.room, fresh).title || r.room, room: r.room, status: r.status });
     }
+    // the Hall of Heroes: characters inducted from your games (and your own), and tributes to your characters
+    for (const e of hall?.all() || []) {
+      const mine = e.player === fresh.name;
+      if (e.status === 'inducted' && (mine || fresh.games?.[e.room])) items.push({ kind: 'hall', at: e.vote?.at || e.diedAt, title: e.name, entry: e.id, game: e.gameTitle, mine });
+      if (mine) for (const t of e.tributes) if (t.by !== fresh.name) items.push({ kind: 'tribute', at: t.at, title: e.name, entry: e.id, by: t.by, text: t.text.slice(0, 140) });
+    }
     const read = fresh.notesRead || 0;
     const soon = (i) => i.kind === 'game' || i.kind === 'event';
     const recent = items.filter((i) => !soon(i)).sort((a, b) => b.at - a.at).slice(0, 40);
@@ -814,6 +821,7 @@ export function mountRoutes(core, plus) {
       followers: accounts.followersOf(u.name).length, following: Object.keys(u.follows || {}).length,
       youFollow: !!req.user.follows?.[u.name],
       card: u.card ? { image: u.card.image, name: u.card.name || '', system: u.card.system || '' } : null,
+      hall: hall ? hall.inducted().filter((e) => e.player === u.name).map((e) => ({ id: e.id, name: e.name, system: e.system, gameTitle: e.gameTitle, portrait: e.portrait })) : [],
       you: u.name === req.user.name,
     });
   });
@@ -851,6 +859,50 @@ export function mountRoutes(core, plus) {
     try { accounts.deleteUser(req.user.name); dropOldPhoto(photo); } catch (e) { return fail400(res, e); }
     res.set('Set-Cookie', sessionCookie('', { maxAge: 0, secure: secure(req) }));
     res.json({ ok: true });
+  });
+
+  // ---------- the Hall of Heroes: inducted characters for everyone signed in, the Fallen archive for each game ----------
+  // An entry inducted into the Hall can be read by anyone signed in on the server; one that wasn't (the Fallen archive)
+  // by that game's members, its player and admins. Tributes come from that game's members and the player.
+  const inGame = (u, e) => !!(u.admin || u.games?.[e.room] || e.player === u.name);
+  const canSeeEntry = (u, e) => e.status === 'inducted' || inGame(u, e);
+  const canModEntry = (u, e) => !!(u.admin || u.games?.[e.room] === 'gm');
+  const hallCard = (e, u) => ({
+    id: e.id, room: e.room, gameTitle: e.gameTitle || e.room, name: e.name, system: e.system, portrait: e.portrait, card: e.card, facts: e.facts,
+    player: e.player, years: e.years, sessions: e.sessions, epitaph: e.epitaph, remembered: e.remembered, diedAt: e.diedAt,
+    status: e.status, vote: e.vote, voteLine: voteLine(e), look: hallLook(e.room), tributes: e.tributes.length, yours: inGame(u, e),
+  });
+  const pokeTable = (room) => { const r = rooms.get(room); if (r) for (const s of r.sockets) s.emit('plus:hall', { changed: true }); };
+  app.get('/api/hall', signedIn, (req, res) => {
+    const u = req.user;
+    const inducted = hall.inducted().map((e) => hallCard(e, u));
+    const archive = hall.all().filter((e) => e.status !== 'inducted' && inGame(u, e)).sort((a, b) => b.diedAt - a.diedAt).map((e) => hallCard(e, u));
+    res.set('Cache-Control', 'no-cache').json({ inducted, archive, looks: LOOKS, avatars: accounts.avatars() });
+  });
+  app.get('/api/hall/:id', signedIn, (req, res) => {
+    const e = hall.get(String(req.params.id));
+    if (!e || !canSeeEntry(req.user, e)) return res.status(404).json({ error: 'There’s no such entry in the Hall' });
+    const av = accounts.avatars();
+    res.set('Cache-Control', 'no-cache').json({
+      entry: { ...hallCard(e, req.user), tributes: e.tributes.map((t) => ({ ...t, avatar: av[t.by] || null, mine: t.by === req.user.name })) },
+      canTribute: inGame(req.user, e), canMod: canModEntry(req.user, e), kinds: TRIBUTE_KINDS, playerAvatar: av[e.player] || null,
+    });
+  });
+  app.post('/api/hall/:id/tribute', ...body, signedIn, (req, res) => {
+    const e = hall.get(String(req.params.id));
+    if (!e || !canSeeEntry(req.user, e)) return res.status(404).json({ error: 'There’s no such entry in the Hall' });
+    if (!inGame(req.user, e)) return res.status(403).json({ error: 'Only people from that game can leave a tribute' });
+    try { const t = hall.addTribute(e.id, req.user.name, req.body || {}); pokeTable(e.room); res.json({ tribute: t }); } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/hall/:id/tribute/:tid/edit', ...body, signedIn, (req, res) => {
+    const e = hall.get(String(req.params.id));
+    if (!e || !canSeeEntry(req.user, e)) return res.status(404).json({ error: 'There’s no such entry in the Hall' });
+    try { const t = hall.editTribute(e.id, String(req.params.tid), req.user.name, req.body || {}); pokeTable(e.room); res.json({ tribute: t }); } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/hall/:id/tribute/:tid/delete', jsonOnly, signedIn, (req, res) => {
+    const e = hall.get(String(req.params.id));
+    if (!e || !canSeeEntry(req.user, e)) return res.status(404).json({ error: 'There’s no such entry in the Hall' });
+    try { hall.deleteTribute(e.id, String(req.params.tid), req.user.name, canModEntry(req.user, e)); pokeTable(e.room); res.json({ ok: true }); } catch (er) { fail400(res, er); }
   });
 
   app.get('/api/me/notifications', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json(notesFor(req.user)));

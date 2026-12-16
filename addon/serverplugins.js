@@ -27,6 +27,7 @@ export const EVENTS = {
   event: 'a new event to sign up for: { id, title, at, by, seats }',
   module: 'a module is published to the marketplace: { id, title, author }',
   thread: 'a new forum thread on a public board: { id, board, title, by }',
+  memorial: 'a character is inducted into the Hall of Fallen Heroes: { id, name, player, room, title, epitaph, unanimous }',
   test: 'the Send a test button in the People window: {}',
 };
 const SETTING_TYPES = ['text', 'secret', 'url', 'check', 'select'];

@@ -27,6 +27,15 @@ export function initPages(k) {
       scrollTo(0, 0);
       return loadPerson(decodeURIComponent(page.slice(2)));
     }
+    // the Hall of Fallen Heroes: #hall, #hall/archive, #hall/<entry>
+    if (page === 'hall' || page.startsWith('hall/')) {
+      current = 'hall';
+      for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === 'hall');
+      for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== 'hall';
+      const rest = page.slice(5);
+      scrollTo(0, 0);
+      return !rest || rest === 'archive' ? loadHall(rest === 'archive') : loadHallEntry(decodeURIComponent(rest));
+    }
     // the forum: #forum, #forum/b/<board>, #forum/t/<thread>
     if (page === 'forum' || page.startsWith('forum/')) {
       current = 'forum';
@@ -470,6 +479,7 @@ export function initPages(k) {
       <section class="pp-card"><h2>Dice <span class="muted">${p.dice.unlocked.length} of ${p.dice.of} materials</span></h2>
         <div class="dice-row">${mats.map(([k, f]) => `<span class="dice-chip${p.dice.unlocked.includes(k) ? '' : ' locked'}"><i style="--a:${f.colors[0]};--b:${f.colors[1]}"></i>${esc(f.label)}</span>`).join('')}</div>
       </section>
+      ${p.hall?.length ? `<section class="pp-card"><h2>Characters in the Hall of Fallen Heroes</h2><ul class="pp-hall">${p.hall.map((e) => `<li><a href="#hall/${esc(e.id)}">🏛️ <b>${esc(e.name)}</b></a> <span class="muted small">${esc(rulesetName(e.system))} · ${esc(e.gameTitle)}</span></li>`).join('')}</ul></section>` : ''}
       ${p.modules.length ? `<section class="pp-card"><h2>Modules</h2><div class="games">${p.modules.map((m) => card(m, 'market')).join('')}</div></section>` : ''}`;
   }
   $('#person').addEventListener('click', async (e) => {
@@ -484,6 +494,98 @@ export function initPages(k) {
       try { await api(`/api/modules/${add.dataset.add}/library`, {}); toast('Added to your library'); add.outerHTML = '<span class="badge">In your library</span>'; } catch (er) { toast(er.message, true); }
     }
   });
+
+  // ---------- the Hall of Fallen Heroes: every character the tables voted in, and the Fallen archive of your games ----------
+  const hallFilter = { game: '', system: '', mine: false };
+  async function loadHall(archive = false) {
+    const box = $('#hall');
+    box.innerHTML = '<p class="muted">Opening the Hall…</p>';
+    let d;
+    try { d = await api('/api/hall'); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const hv = await import('./hall-view.js');
+    const all = archive ? d.archive : d.inducted;
+    const games = [...new Map(all.map((e) => [e.room, e.gameTitle])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    const systems = [...new Set(all.map((e) => e.system))].sort();
+    const list = all.filter((e) => (!hallFilter.game || e.room === hallFilter.game) && (!hallFilter.system || e.system === hallFilter.system) && (!hallFilter.mine || e.yours));
+    box.innerHTML = `<div class="hall-page">
+      <h1>${archive ? 'The Fallen archive' : 'Hall of Fallen Heroes'}</h1>
+      <p class="muted">${archive ? 'Every character who died in your games, whatever the vote said. Nobody loses their story.' : 'Characters who died at a table on this server, and whom their group voted to remember. Open one to read the tributes.'}</p>
+      <div class="hall-tabs">
+        <a class="btn${archive ? '' : ' on'}" href="#hall">Hall of Fallen Heroes (${d.inducted.length})</a>
+        <a class="btn${archive ? ' on' : ''}" href="#hall/archive">Fallen archive (${d.archive.length})</a>
+        <span class="grow"></span>
+        ${games.length > 1 ? `<select data-hf="game" aria-label="Game"><option value="">Every game</option>${games.map(([id, t]) => `<option value="${esc(id)}"${hallFilter.game === id ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
+        ${systems.length > 1 ? `<select data-hf="system" aria-label="Game system"><option value="">Every system</option>${systems.map((x) => `<option value="${esc(x)}"${hallFilter.system === x ? ' selected' : ''}>${esc(rulesetName(x))}</option>`).join('')}</select>` : ''}
+        ${archive ? '' : `<label class="check small"><input type="checkbox" data-hf="mine"${hallFilter.mine ? ' checked' : ''}> Your games only</label>`}
+      </div>
+      ${list.length ? `<div class="hall-grid">${list.map((e) => hv.tileHtml(e, { systemName: rulesetName, href: `#hall/${encodeURIComponent(e.id)}` })).join('')}</div>`
+        : `<p class="empty muted">${all.length ? 'Nobody matches those filters.' : archive ? 'Nobody has fallen in your games yet.' : 'The Hall is empty for now. When a character dies, the GM marks them as fallen from their sheet, and the table votes at the end of the session.'}</p>`}
+    </div>`;
+    hv.paintCards(box, list, { systemName: rulesetName });
+    for (const el of box.querySelectorAll('[data-hf]')) el.onchange = () => { hallFilter[el.dataset.hf] = el.type === 'checkbox' ? el.checked : el.value; loadHall(archive); };
+  }
+  async function loadHallEntry(id) {
+    const box = $('#hall');
+    box.innerHTML = '<p class="muted">Opening…</p>';
+    let d;
+    try { d = await api(`/api/hall/${encodeURIComponent(id)}`); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p><p><a href="#hall">Back to the Hall</a></p>`; return; }
+    const hv = await import('./hall-view.js');
+    const e = d.entry;
+    const face = (url) => (url ? `<img src="${esc(url)}" alt="">` : '');
+    box.innerHTML = `<div class="hall-page">
+      <p><a href="${e.status === 'inducted' ? '#hall' : '#hall/archive'}">← ${e.status === 'inducted' ? 'Hall of Fallen Heroes' : 'Fallen archive'}</a></p>
+      <article class="hall-entry hall-look-${esc(e.look)}">
+        <div>${hv.cardHtml(e)}</div>
+        <div>
+          <span class="hall-head">${e.status === 'inducted' ? 'Hall of Fallen Heroes' : 'Fallen archive'}</span>
+          <span class="hall-name">${esc(e.name)}</span>
+          <div class="hall-facts">${esc(hv.factsLine(e, rulesetName))}</div>
+          ${hv.lifeLine(e) ? `<div class="hall-life">${esc(hv.lifeLine(e))}</div>` : ''}
+          ${e.epitaph ? `<span class="hall-epitaph">“${esc(e.epitaph)}”</span>` : ''}
+          <div class="hall-vote">${esc(e.voteLine)}</div>
+          <div class="small" style="margin-top:6px">${e.player ? `Played by <a class="person-link" href="#u/${encodeURIComponent(e.player)}">${esc(e.player)}</a> · ` : ''}${esc(e.gameTitle)} · fell ${esc(new Date(e.diedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+          ${e.remembered ? `<h3>Remembered for</h3><div class="hall-remembered md">${renderMarkdown(e.remembered)}</div>` : ''}
+          <h3>Tributes from fellow players</h3>
+          ${e.tributes.length ? `<ul class="hall-tributes">${e.tributes.map((t) => `<li data-t="${esc(t.id)}">
+            <div class="t-kind">${esc(d.kinds[t.kind] || 'Tribute')}</div>
+            <div class="t-text">${t.kind === 'quote' ? '“' : ''}${esc(t.text)}${t.kind === 'quote' ? '”' : ''}</div>
+            <div class="t-by">${face(t.avatar)}<a class="person-link" href="#u/${encodeURIComponent(t.by)}">${esc(t.by)}</a> · ${esc(ago(t.at))}
+              ${t.mine ? '<button type="button" data-tedit>Edit</button>' : ''}${t.mine || d.canMod ? '<button type="button" data-tdel>Remove</button>' : ''}</div>
+          </li>`).join('')}</ul>` : '<p class="muted small">No tributes yet.</p>'}
+          ${d.canTribute ? `<form class="hall-tribute-form">
+            <div class="row"><select name="kind">${Object.entries(d.kinds).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></div>
+            <textarea name="text" maxlength="500" placeholder="A tribute, a memory, or something they said" required></textarea>
+            <div class="row"><button class="btn primary">Leave it</button></div>
+          </form>` : '<p class="muted small">Tributes come from the people who played alongside them.</p>'}
+        </div>
+      </article>
+    </div>`;
+    hv.paintCards(box, [e], { systemName: rulesetName });
+    const f = box.querySelector('.hall-tribute-form');
+    if (f) f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try { await api(`/api/hall/${encodeURIComponent(id)}/tribute`, { kind: f.kind.value, text: f.text.value }); loadHallEntry(id); } catch (er) { toast(er.message, true); }
+    };
+    box.querySelector('.hall-tributes')?.addEventListener('click', async (ev) => {
+      const li = ev.target.closest('li[data-t]');
+      if (!li) return;
+      const tid = li.dataset.t;
+      const t = e.tributes.find((x) => x.id === tid);
+      try {
+        if (ev.target.closest('[data-tdel]')) {
+          if (!confirm('Remove this tribute?')) return;
+          await api(`/api/hall/${encodeURIComponent(id)}/tribute/${tid}/delete`, {});
+          loadHallEntry(id);
+        } else if (ev.target.closest('[data-tedit]')) {
+          li.innerHTML = `<form class="hall-tribute-form"><textarea maxlength="500">${esc(t.text)}</textarea><div class="row"><button class="btn primary">Save</button></div></form>`;
+          li.querySelector('form').onsubmit = async (fe) => {
+            fe.preventDefault();
+            try { await api(`/api/hall/${encodeURIComponent(id)}/tribute/${tid}/edit`, { kind: t.kind, text: li.querySelector('textarea').value }); loadHallEntry(id); } catch (er) { toast(er.message, true); }
+          };
+        }
+      } catch (er) { toast(er.message, true); }
+    });
+  }
 
   return {
     start() {
