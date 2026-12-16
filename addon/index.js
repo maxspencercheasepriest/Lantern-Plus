@@ -180,6 +180,9 @@ export function lanternPlus(opts = {}) {
     /** Dice materials still to earn (the core's Dice tab), and any earned since they last joined a table. */
     // the core's token art library: only admins add or remove packs (everyone signed in can use them)
     canManageArt(name) { return !!accounts?.user(name)?.admin; },
+    // Lantern Connect: every GM may send requests to addresses on the internet; only admins may reach this server's
+    // own network (the house the server sits in: its router, NAS, Home Assistant).
+    connectPolicy(name) { return { use: true, local: !!accounts?.user(name)?.admin }; },
     diceUnlocks(name, { joining } = {}) {
       const u = accounts?.user(name);
       if (!u) return null;
