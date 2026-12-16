@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.53.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.54.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -9,7 +9,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 - **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.58.0, commit b23e239, since Plus 0.53.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.59.0, commit f9b93c6, since Plus 0.54.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -86,6 +86,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **In-game calendar** (core 0.57.0, Plus 0.52.0; Flick asked 16 Dec 2026 for D&D and Call of Cthulhu): all core (date on the map, Calendar window, `calendar:*`; `shared/calendar.js` is under `shared/**`, so no new `FILES`). Works unchanged with logins (GM = the game's GM). Not yet: the in-world date on Your games' cards, or in `moduleSnapshot`.
 
 - **Floor, room and roof layers** (core 0.58.0, Plus 0.53.0; Flick asked 16 Dec 2026): all core (Roof layer: drag over a building to roof it, double-click to take it off; roofs come off for a player whose token goes inside). Plus has nothing to add.
+
+- **Lantern Connect** (core 0.59.0, Plus 0.54.0; Flick asked 16 Dec 2026, plan https://claude.ai/artifact/9b5LBwG8pYKjqrYuBt9ZAv): all core (Scene ▸ Connect…: Home Assistant and web requests, incoming webhooks, locked keys, log; the core's new root file `connect.js` is in `FILES`). Plus adds `connectPolicy(name)` → `{use: true, local: admin}`: GMs on lanternrpg.party may only reach internet addresses, never the XPS's home network (router, NAS, Flick's Home Assistant); admins may. Other GMs' Home Assistants need an internet address (Home Assistant Link or their own tunnel). Keys are encrypted with `DATA_DIR/connect.key`: keep it with backups, or GMs retype their keys after a restore onto a new machine. Not yet: admin connections lent to games, marketplace kind `connect` (phase 3), an MQTT endpoint for GMs' HAs (phase 2).
 
 ## Backlog
 
