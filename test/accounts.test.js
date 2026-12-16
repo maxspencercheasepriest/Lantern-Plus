@@ -494,6 +494,75 @@ test('ACCOUNTS=1: ending a session — votes, kudos onto profiles, awards into t
   await gm.req('/api/admin/settings', { openSignup: false });
 });
 
+test('ACCOUNTS=1: the Hall of Heroes — a death, an anonymous vote, the Hall for everyone, tributes from the game', async () => {
+  const gm = browser('198.51.100.85'), pl = browser('198.51.100.86'), out = browser('198.51.100.87');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await pl.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  await gm.req('/api/admin/settings', { openSignup: true });
+  assert.equal((await out.req('/api/auth/register', { name: 'Mourner', password: 'mourner-pw', remember: false })).status, 200);
+  await gm.req('/api/admin/settings', { openSignup: false });
+  const gs = gm.socket(), ps = pl.socket();
+  let arthur, lydia;
+  try {
+    assert.ok((await emit(gs, 'join', { room: 'thaw' })).ok);
+    assert.ok((await emit(ps, 'join', { room: 'thaw' })).ok);
+    const s1 = (await emit(ps, 'sheet:create', { system: 'coc7', data: { name: 'Arthur Blackwood', occupation: 'Antiquarian' } })).id;
+    const s2 = (await emit(ps, 'sheet:create', { system: 'coc7', data: { name: 'Lydia Hale' } })).id;
+    assert.match((await emit(ps, 'hall:fall', { sheetId: s1 })).error, /Only the GM/);
+    const chat = new Promise((r) => ps.on('chat', (m) => m.from === 'Hall of Heroes' && r(m)));
+    const f1 = await emit(gs, 'hall:fall', { sheetId: s1, epitaph: 'He opened the door so nobody else had to.', remembered: 'Sacrificing himself beneath the abbey.', years: '1924–1927' });
+    assert.ok(f1.ok, f1.error);
+    assert.match((await chat).text, /Arthur Blackwood has fallen/);
+    assert.ok((await emit(gs, 'hall:fall', { sheetId: s2, announce: false })).ok);
+    assert.match((await emit(gs, 'hall:fall', { sheetId: s1 })).error, /already/);
+    const list = await emit(ps, 'hall:list', {});
+    assert.equal(list.entries.length, 2);
+    assert.ok(list.look in list.looks);
+    assert.match((await emit(ps, 'hall:look', { look: 'book' })).error, /Only the GM/);
+    assert.equal((await emit(gs, 'hall:look', { look: 'book' })).look, 'book');
+    arthur = list.entries.find((e) => e.name === 'Arthur Blackwood');
+    lydia = list.entries.find((e) => e.name === 'Lydia Hale');
+    assert.equal(arthur.player, 'Wrapper');
+    assert.match(arthur.facts.subtitle, /Antiquarian/);
+    // End session opens the memorial vote too
+    const opened = new Promise((r) => ps.once('plus:hall:vote', r));
+    assert.ok((await emit(gs, 'plus:wrapup:start', {})).ok);
+    const v = await opened;
+    assert.equal(v.entries.length, 2);
+    assert.match((await emit(ps, 'hall:vote:cast', { id: v.id, choices: {} })).ok ? '' : 'x', /^$/);
+    assert.match((await emit(ps, 'hall:vote:cast', { id: v.id, choices: {} })).error, /already voted/);
+    const result = new Promise((r) => gs.once('plus:hall:result', r));
+    assert.ok((await emit(gs, 'hall:vote:cast', { id: v.id, choices: { [arthur.id]: 'yes', [lydia.id]: 'no' } })).ok);
+    const r = await result;
+    assert.equal(r.entries.find((e) => e.id === arthur.id).status, 'inducted', 'one yes, one abstain: a majority of votes cast');
+    assert.equal(r.entries.find((e) => e.id === lydia.id).status, 'notInducted');
+    assert.ok((await emit(gs, 'plus:wrapup:finish', {})).ok);
+    const page = await new Promise((res) => { gs.once('page', res); gs.emit('page:update', { lookingForPlayers: false }, () => {}); });
+    assert.ok(page.log.some((e) => /In memoriam/.test(e.title) && /Arthur Blackwood/.test(e.text)));
+  } finally { gs.close(); ps.close(); }
+  // the Hall: inducted characters for anyone signed in; the archive for the game's people only
+  const outHall = (await out.req('/api/hall')).data;
+  assert.ok(outHall.inducted.some((e) => e.id === arthur.id));
+  assert.ok(!outHall.archive.length, 'outsiders don’t see the Fallen archive');
+  assert.equal((await out.req(`/api/hall/${lydia.id}`)).status, 404);
+  const plHall = (await pl.req('/api/hall')).data;
+  assert.ok(plHall.archive.some((e) => e.id === lydia.id));
+  assert.equal((await out.req(`/api/hall/${arthur.id}/tribute`, { text: 'Never met him' })).status, 403);
+  const tr = await gm.req(`/api/hall/${arthur.id}/tribute`, { kind: 'quote', text: 'Terrible at Latin. Remarkably good at dying.' });
+  assert.equal(tr.status, 200);
+  const detail = (await out.req(`/api/hall/${arthur.id}`)).data;
+  assert.equal(detail.entry.tributes[0].by, 'Flick');
+  assert.equal(detail.entry.voteLine, 'Inducted (1 to 0)');
+  assert.equal(detail.canTribute, false);
+  assert.equal((await pl.req(`/api/hall/${arthur.id}/tribute/${tr.data.tribute.id}/delete`, {})).status, 400, 'not your tribute');
+  const notes = (await pl.req('/api/me/notifications')).data.items;
+  assert.ok(notes.some((i) => i.kind === 'hall' && i.entry === arthur.id && i.mine));
+  assert.ok(notes.some((i) => i.kind === 'tribute' && i.by === 'Flick'));
+  const prof = (await out.req('/api/people/Wrapper')).data;
+  assert.ok(prof.hall.some((e) => e.name === 'Arthur Blackwood'));
+  assert.ok(prof.achievements.find((a) => a.id === 'remembered').earned);
+});
+
 test('ACCOUNTS=1: date polls set the next session; events become games with everyone in them', async () => {
   const gm = browser('198.51.100.91'), pl = browser('198.51.100.92');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);

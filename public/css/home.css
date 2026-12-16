@@ -387,3 +387,9 @@ body.home .dash, body.home #gate { position: relative; z-index: 1; }
 .stor-games { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; }
 .stor-games li { display: grid !important; grid-template-columns: 1fr auto auto; gap: 8px; background: none !important; border: 0 !important; padding: 2px 0 !important; }
 @media (max-width: 560px) { .storage-rows details > summary { grid-template-columns: 1fr auto; } .stor-bar, .stor-of { display: none; } }
+
+/* the Hall of Fallen Heroes: the tile on Your games, and the row on profiles (the Hall's own looks are in hall.css) */
+a.hall-promo { display: block; color: inherit; text-decoration: none; background: linear-gradient(160deg, rgba(185,162,122,.16), rgba(0,0,0,0) 70%), var(--panel, #1d1b20); }
+a.hall-promo:hover { outline: 1px solid rgba(185,162,122,.6); }
+a.hall-promo h3 { margin: 0 0 4px; }
+.pp-hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

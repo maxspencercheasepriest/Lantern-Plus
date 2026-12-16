@@ -36,6 +36,7 @@ export default function setup(lantern) {
   if (s.tables) lantern.on('join', (d) => d.first && post(`🕯️ ${d.isGM ? 'The GM' : d.name} is at the table for ${game(d)}${d.isGM ? '' : ` (${d.name})`}.${link(`/?room=${encodeURIComponent(d.room)}`) ? ` Join: ${link(`/?room=${encodeURIComponent(d.room)}`)}` : ''}`));
   if (s.sessions) lantern.on('nextSession', (d) => post(`📅 Next session of ${game(d)}: ${when(d.at)}`));
   if (s.awards) lantern.on('wrapup', (d) => post(`🏆 Session awards for ${game(d)}`, { description: String(d.text).slice(0, 3500), color: 0xe8a33d }));
+  if (s.memorial !== false) lantern.on('memorial', (d) => post(`🏛️ **${d.name}** has been inducted into the Hall of Fallen Heroes${d.unanimous ? ' unanimously' : ''} (${game(d)})`, { description: [d.epitaph ? `“${String(d.epitaph).slice(0, 200)}”` : '', link(`/home.html#hall/${d.id}`) || ''].filter(Boolean).join('\n'), color: 0x8a7a5c }));
   if (s.events) lantern.on('event', (d) => post(`🎟️ New event: **${d.title}** by ${d.by}, ${when(d.at)}${d.seats ? ` · ${d.seats} seats` : ''}${link('/home.html#events') ? `\n${link('/home.html#events')}` : ''}`));
   if (s.modules) lantern.on('module', (d) => post(`📦 New in the marketplace: **${d.title}** by ${d.author}${link('/home.html#market') ? `\n${link('/home.html#market')}` : ''}`));
   if (s.threads) lantern.on('thread', (d) => post(`💬 ${d.by} started **${d.title}**${link(`/home.html#forum/t/${d.id}`) ? `\n${link(`/home.html#forum/t/${d.id}`)}` : ''}`));
