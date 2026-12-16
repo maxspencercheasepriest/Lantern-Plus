@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.51.6** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.52.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -21,7 +21,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 
 ## Testing
 
-- `(cd core && npm ci) && npm ci && npm test` runs `test/*.test.js` (45 tests: accounts on port 3996, community on 3994, serveredition). The server tests spawn `start-dev.js` (core + add-on).
+- `(cd core && npm ci) && npm ci && npm test` runs `test/*.test.js` (53 tests: accounts on port 3996, community on 3994, serveredition). The server tests spawn `start-dev.js` (core + add-on).
 - Browser checks: `PORT=… GM_PASSWORD=… DATA_DIR=<scratch> node start-dev.js`, then Python Playwright as in the core's notes. In-game buttons from the add-on carry `data-ext="campaign:0"` etc.
 - Build and run a real package: `node scripts/build-server.js linux-x64 --node-from $(which node)`, unzip `dist/…`, write a `lantern.json` (`port`, `gmPassword`, `backupDays: 0`), `./node/bin/node start.mjs`.
 
@@ -82,6 +82,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Traveller life path builder** (core 0.54.3, Plus 0.49.4): all core (Sheets ▸ Quick character ▸ Build step by step instead…; `shared/travlifepath.js` is under `shared/**`, so no new `FILES`).
 
 - **Token parts and NPC token generator** (core 0.56.0, Plus 0.51.0): all core (token designer ▸ Make from parts…, 452 parts in `public/tokenparts/`, copied with `public` by `scripts/build-server.js`; see the core's CLAUDE.md). Flick's account-page token designer gets it for free.
+
+- **Hall of Heroes** (Plus 0.52.0, Flick's design 16 Dec 2026; **Plus only**, the core is unchanged). `addon/hall.js` (`Hall` store in `DATA_DIR/hall.json`, outside game saves so entries outlive a deleted sheet or game; pure `voteResult` (inducted when yes > no: a simple majority of votes cast, abstentions don't count, a tie fails; unanimous = all yes), `cleanBallot`, `cleanMemorial`, `cleanTribute`, `lookFor({chosen, theme, ruleset})` → monument/book/wall/plain, `voteLine`). Entry = a snapshot {room, gameTitle, sheetId, name, system, portrait, card (the sheet's `data.card` if any), facts (core `cardFacts`), player (sheet owner), epitaph, remembered, years, sessions (room.played days unless typed), status fallen/voting/inducted/notInducted, wantVote, vote {yes,no,abstain,voters,unanimous,at} (**totals only, never who voted what**), round (≤ 2 votes), tributes [{by, kind tribute/memory/quote, text}]}. Flick decided: works in any game/system; **brought back from the dead: nothing happens** (no undo; the GM can delete a death marked by mistake); **everyone signed in at the table votes** (GM and the player too); tributes are **signed**; inducted cards are on a server-wide **Hall of Fallen Heroes** page any member can see; the Fallen archive (not inducted) is for that game's members, the player and admins. Socket events (index.js): `hall:list`, `hall:fall` (GM; chat line from "Hall of Heroes", the character card too if there is one, pushed straight into `room.chat` like the core's postMessage), `hall:edit`, `hall:delete`, `hall:look`, `hall:vote:start` (GM; also opened by `plus:wrapup:start` when deaths are waiting), `hall:vote:cast`, `hall:vote:close` (15 min auto-close; result to chat and an *In memoriam* campaign log entry; `tell('memorial')`). Routes: `GET /api/hall`, `GET /api/hall/:id`, `POST /api/hall/:id/tribute`, `…/tribute/:tid/edit|delete`. Notifications `hall` and `tribute`; achievement `remembered`; Discord setting `memorial`; profiles list `hall`. Browser: plus.js **☠ Mark as fallen…** (sheet, GM), **🏛️ Fallen & Hall…** (campaign page), ballot/result windows; `public/js/hall-view.js` (tiles, cards drawn with the core's `renderCard` when there's no designed card) + `public/css/hall.css` (the looks, all CSS); home `#hall`, `#hall/archive`, `#hall/<id>` (home-pages.js `loadHall`/`loadHallEntry`), nav link and the `#me-hall` tile. Tests: `test/hall.test.js` + a server test in `test/accounts.test.js`.
 
 ## Backlog
 

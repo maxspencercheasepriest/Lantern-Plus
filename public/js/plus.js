@@ -247,3 +247,140 @@ async function openConvention(){
   }catch(err){form.querySelector('.error').textContent=err.message}finally{btn.disabled=false}
  };
 }
+
+// ---------- the Hall of Heroes: mark a death, the memorial vote, this game's Fallen ----------
+const hallView = () => import('/plus/js/hall-view.js');
+const sysName = (id) => systemFor(id)?.name || id || '';
+addExt('sheet', {
+  label: '☠ Mark as fallen…',
+  title: 'This character has died: keep them in the Fallen archive, and let the table vote them into the Hall of Heroes',
+  show: () => store.isGM && !!store.account,
+  run: ({ sheet, flush }) => { flush?.(); openFall(sheet); },
+});
+addExt('campaign', {
+  label: '🏛️ Fallen & Hall…',
+  title: 'The characters who died in this game, and the Hall of Heroes',
+  show: () => !!store.account,
+  run: () => openFallen(),
+});
+function openFall(sheet) {
+  const name = sheet.data?.name || 'This character';
+  const w = openWindow(`hall-fall-${sheet.id}`, { title: `☠ ${name} has fallen`, width: 440, height: 560 });
+  w.body.innerHTML = `<form class="hall-fall-form">
+    <p class="muted small" style="margin:0">${esc(name)} goes into this game’s Fallen archive for good, whatever the vote says.</p>
+    <label class="f">Remembered for <textarea name="remembered" maxlength="1000" placeholder="e.g. Sacrificing himself beneath the ruins of the abbey to save the others"></textarea></label>
+    <label class="f">Epitaph <input name="epitaph" maxlength="200" placeholder="e.g. He opened the door so nobody else had to."></label>
+    <div class="row"><label class="f">Years <input name="years" maxlength="40" placeholder="e.g. 1924–1927"></label>
+      <label class="f">Sessions played <input name="sessions" type="number" min="0" max="9999" placeholder="worked out for you"></label></div>
+    <label class="check"><input type="checkbox" name="vote" checked> Hold a memorial vote at the end of the session</label>
+    <label class="check"><input type="checkbox" name="announce" checked> Announce it in chat</label>
+    <div class="row"><button class="btn primary">Mark as fallen</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await call(socket, 'hall:fall', { sheetId: sheet.id, remembered: f.remembered.value, epitaph: f.epitaph.value, years: f.years.value, sessions: f.sessions.value, vote: f.vote.checked, announce: f.announce.checked });
+      w.close();
+      toast(`${name} is in the Fallen archive${f.vote.checked ? ': the table votes when you press End session…' : ''}`);
+    } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+async function openFallen() {
+  const w = openWindow('hall-fallen', { title: '🏛️ Fallen & Hall of Heroes', width: 760, height: 640 });
+  w.body.innerHTML = '<p class="muted pad">Opening the archive…</p>';
+  let d;
+  try { d = await call(socket, 'hall:list', {}); } catch (e) { w.body.innerHTML = `<p class="error pad">${esc(e.message)}</p>`; return; }
+  const hv = await hallView();
+  const gm = store.isGM;
+  const waiting = d.entries.filter((e) => e.status === 'fallen' && e.wantVote);
+  const entries = d.entries.map((e) => ({ ...e, look: d.look, voteLine: e.status === 'inducted' ? (e.vote?.unanimous ? 'Inducted unanimously' : 'Inducted') : e.status === 'voting' ? 'The table is voting' : e.status === 'notInducted' ? 'In the Fallen archive' : e.wantVote ? 'Waiting for the memorial vote' : 'In the Fallen archive' }));
+  w.body.innerHTML = `<div class="hall-win">
+    <p class="muted small" style="margin-top:0">Everyone who died in this game stays here. Those the table votes in are in the <a href="/home.html#hall" target="_blank" rel="noopener">Hall of Fallen Heroes</a>, which everyone on this server can see. Click a character to read their tributes and leave yours.</p>
+    ${gm ? `<div class="row">
+      <label>Look <select data-look><option value="auto">Match the game</option>${Object.entries(d.looks).map(([k, v]) => `<option value="${esc(k)}"${d.chosen === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      ${waiting.length && !d.vote ? `<button class="btn primary" data-vote>Hold the memorial vote (${waiting.length})</button>` : ''}
+      ${d.vote ? '<button class="btn" data-close-vote>Close the memorial vote</button>' : ''}
+    </div>` : ''}
+    ${entries.length ? `<div class="hall-grid">${entries.map((e) => `<div>${hv.tileHtml(e, { systemName: sysName })}${gm ? `<div class="hall-gm">
+      ${e.status === 'notInducted' && e.round < 2 && !d.vote ? `<button class="btn ghost" data-again="${esc(e.id)}">Vote again</button>` : ''}
+      ${e.status !== 'voting' ? `<button class="btn ghost" data-edit="${esc(e.id)}">Edit</button><button class="btn ghost" data-del="${esc(e.id)}">Delete</button>` : ''}</div>` : ''}</div>`).join('')}</div>`
+      : '<p class="muted">Nobody has fallen in this game yet. The GM marks a death from the character’s sheet: ☠ Mark as fallen…</p>'}
+  </div>`;
+  hv.paintCards(w.body, entries, { systemName: sysName });
+  const q = (s) => w.body.querySelector(s);
+  q('[data-look]')?.addEventListener('change', (e) => call(socket, 'hall:look', { look: e.target.value }).then(openFallen).catch((er) => toast(er.message, true)));
+  q('[data-vote]')?.addEventListener('click', () => call(socket, 'hall:vote:start', {}).catch((er) => toast(er.message, true)));
+  q('[data-close-vote]')?.addEventListener('click', () => call(socket, 'hall:vote:close', {}).catch((er) => toast(er.message, true)));
+  w.body.onclick = async (e) => {
+    const t = e.target.closest('[data-again], [data-edit], [data-del], .hall-tile');
+    if (!t) return;
+    if (t.dataset.again) return call(socket, 'hall:vote:start', { ids: [t.dataset.again] }).catch((er) => toast(er.message, true));
+    if (t.dataset.del) {
+      const en = entries.find((x) => x.id === t.dataset.del);
+      if (!confirm(`Delete ${en.name} from the Fallen archive? Their tributes go too. (Only for a death marked by mistake.)`)) return;
+      return call(socket, 'hall:delete', { id: en.id }).then(openFallen).catch((er) => toast(er.message, true));
+    }
+    if (t.dataset.edit) return openEditFallen(entries.find((x) => x.id === t.dataset.edit));
+    window.open(`/home.html#hall/${encodeURIComponent(t.dataset.entry)}`, '_blank', 'noopener');
+  };
+}
+function openEditFallen(en) {
+  const w = openWindow(`hall-edit-${en.id}`, { title: `Edit ${en.name}`, width: 440, height: 480 });
+  w.body.innerHTML = `<form class="hall-fall-form">
+    <label class="f">Remembered for <textarea name="remembered" maxlength="1000">${esc(en.remembered)}</textarea></label>
+    <label class="f">Epitaph <input name="epitaph" maxlength="200" value="${esc(en.epitaph)}"></label>
+    <div class="row"><label class="f">Years <input name="years" maxlength="40" value="${esc(en.years)}"></label>
+      <label class="f">Sessions played <input name="sessions" type="number" min="0" max="9999" value="${esc(en.sessions)}"></label></div>
+    <div class="row"><button class="btn primary">Save</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await call(socket, 'hall:edit', { id: en.id, remembered: f.remembered.value, epitaph: f.epitaph.value, years: f.years.value, sessions: f.sessions.value }); w.close(); } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+socket.on('plus:hall', () => { if (document.querySelector('.hall-win')?.isConnected) openFallen(); });
+socket.on('plus:hall:vote', async (v) => {
+  const hv = await hallView();
+  const w = openWindow('hall-vote', { title: '🏛️ Memorial vote', width: 520, height: 620 });
+  const mayVote = v.players.includes(store.me);
+  w.body.innerHTML = `<form class="hall-ballot pad">
+    <p class="muted small" style="margin:0">Should they enter the Hall of Fallen Heroes, for everyone on this server to remember? Your vote is anonymous: only the totals are kept. A simple majority of the votes cast inducts them, and they stay in this game’s Fallen archive either way.</p>
+    ${v.entries.map((e) => `<div class="ballot-row">${hv.cardHtml(e)}<div>
+      <b>${esc(e.name)}</b> <span class="muted small">${esc(hv.factsLine(e, sysName))}</span>
+      ${e.epitaph ? `<p class="small" style="margin:4px 0"><i>“${esc(e.epitaph)}”</i></p>` : ''}
+      ${e.remembered ? `<p class="small muted" style="margin:4px 0">${esc(e.remembered)}</p>` : ''}
+      ${mayVote ? `<div class="choices">${[['yes', 'Induct'], ['no', 'Not this time'], ['abstain', 'Abstain']].map(([k, l]) => `<label><input type="radio" name="c-${esc(e.id)}" value="${k}"${k === 'abstain' ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
+    </div></div>`).join('')}
+    ${mayVote ? '<div class="row"><button class="btn primary">Cast my vote</button></div>' : '<p class="muted small">You weren’t at the table when the vote opened, so you can’t vote this time.</p>'}
+    ${store.isGM ? '<button class="btn ghost" type="button" data-close-vote>Close the vote</button>' : ''}
+    <p class="muted small" data-progress>${v.voted} of ${v.of} have voted.</p>
+  </form>`;
+  hv.paintCards(w.body, v.entries, { systemName: sysName });
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const choices = Object.fromEntries(v.entries.map((en) => [en.id, f[`c-${en.id}`]?.value || 'abstain']));
+    try {
+      await call(socket, 'hall:vote:cast', { id: v.id, choices });
+      for (const el of f.querySelectorAll('input, button[type=submit], button:not([type])')) el.disabled = true;
+      f.querySelector('[data-progress]').textContent = 'Thank you. Waiting for everyone else…';
+    } catch (er) { toast(er.message, true); }
+  };
+  f.querySelector('[data-close-vote]')?.addEventListener('click', () => call(socket, 'hall:vote:close', {}).catch((er) => toast(er.message, true)));
+});
+socket.on('plus:hall:progress', ({ voted, of }) => {
+  const el = document.querySelector('.hall-ballot [data-progress]');
+  if (el && !/Thank you/.test(el.textContent)) el.textContent = `${voted} of ${of} have voted. It closes by itself when everyone has, or after 15 minutes.`;
+});
+socket.on('plus:hall:result', async (r) => {
+  const hv = await hallView();
+  const w = openWindow('hall-vote', { title: '🏛️ Memorial vote', width: 520, height: 620 });
+  const line = (e) => (e.status === 'inducted' ? (e.vote.unanimous ? 'Inducted unanimously' : `Inducted (${e.vote.yes} to ${e.vote.no})`) : `Not this time (${e.vote.yes} to ${e.vote.no}): they stay in the Fallen archive`);
+  w.body.innerHTML = `<div class="hall-ballot pad">
+    ${r.entries.map((e) => `<div class="ballot-row">${hv.cardHtml(e)}<div><b>${esc(e.name)}</b><p>${e.status === 'inducted' ? '🏛️ ' : ''}${esc(line(e))}</p>
+      ${e.status === 'inducted' ? `<a class="btn" href="/home.html#hall/${encodeURIComponent(e.id)}" target="_blank" rel="noopener">See them in the Hall</a>` : ''}</div></div>`).join('')}
+  </div>`;
+  hv.paintCards(w.body, r.entries, { systemName: sysName });
+});
