@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.59.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.60.0** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -9,7 +9,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 - **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.63.0, commit 93834d1, since Plus 0.59.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.64.0, commit 9ef4dd7, since Plus 0.60.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -84,6 +84,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Token parts and NPC token generator** (core 0.56.0, Plus 0.51.0): all core (token designer ▸ Make from parts…, 452 parts in `public/tokenparts/`, copied with `public` by `scripts/build-server.js`; see the core's CLAUDE.md). Flick's account-page token designer gets it for free.
 
 - **Traveller starship deck plans** (core 0.62.0, Plus 0.58.0): all core (Scene bar ▸ Deck plan… in Traveller games, 🛠 Deck plan on the Starship sheet; `shared/deckplan.js` is under `shared/**`, so no new `FILES`).
+
+- **Traveller space stations and pirate bases** (core 0.64.0, Plus 0.60.0): all core (Scene bar ▸ Station… in Traveller games, and buttons on a subsector world; `shared/stationplan.js` is under `shared/**`, so no new `FILES`).
 
 - **In-game calendar** (core 0.57.0, Plus 0.52.0; Flick asked 16 Dec 2026 for D&D and Call of Cthulhu): all core (date on the map, Calendar window, `calendar:*`; `shared/calendar.js` is under `shared/**`, so no new `FILES`). Works unchanged with logins (GM = the game's GM). Not yet: the in-world date on Your games' cards, or in `moduleSnapshot`.
 
