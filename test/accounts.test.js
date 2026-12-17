@@ -695,6 +695,39 @@ test('ACCOUNTS=1: game plugins in the marketplace — publish from a table, turn
   assert.ok((await b.req('/api/plugins/publish', { key, visibility: 'private' })).data.error);
 });
 
+test('ACCOUNTS=1: Connect templates in the marketplace — published without keys or addresses, added to another game', async () => {
+  const a = browser('198.51.100.88');
+  assert.equal((await a.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await a.req('/api/games', { room: 'wired-two' })).status, 200);
+  const s = a.socket();
+  let bundle;
+  try {
+    await emit(s, 'join', { room: 'thaw' });
+    const c = await emit(s, 'connect:connection:save', { connection: { kind: 'ha', name: 'My house', url: 'https://myhouse.example.com' }, secret: 'house-token' });
+    assert.ok(c.ok, c.error);
+    assert.ok((await emit(s, 'connect:request:save', { request: { name: 'Crit lights', connection: c.id, path: '/api/services/light/turn_on', body: '{ "entity_id": "light.x" }', on: [{ type: 'roll', field: 'roll.crit', op: 'yes' }] } })).ok);
+    bundle = (await emit(s, 'connect:export', {})).bundle;
+  } finally { s.close(); }
+  assert.match((await a.req('/api/connect-templates/publish', { bundle, title: 'Crit lights', visibility: 'public' })).data.error, /yours to share/);
+  const m = (await a.req('/api/connect-templates/publish', { bundle, title: 'Crit lights', visibility: 'public', shareOk: true })).data.module;
+  assert.deepEqual([m.kind, m.title, m.connect.requests], ['connect', 'Crit lights', 1]);
+  const file = await a.req(`/api/modules/${m.id}/export`);
+  assert.equal(file.status, 200);
+  const text = JSON.stringify(file.data);
+  assert.ok(!text.includes('house-token') && !text.includes('myhouse'), 'no keys, and the address was left out');
+  assert.equal((await a.req('/api/connect-templates/publish', { bundle, title: 'Crit lights', visibility: 'public', shareOk: true })).data.module.version, 2);
+  const used = (await a.req(`/api/modules/${m.id}/use`, { room: 'wired-two' })).data;
+  assert.deepEqual(used.needKeys, ['My house']);
+  const s2 = a.socket();
+  try {
+    await emit(s2, 'join', { room: 'wired-two' });
+    const got = await emit(s2, 'connect:get', {});
+    assert.equal(got.requests[0].name, 'Crit lights');
+    assert.equal(got.connections[0].url, 'http://homeassistant.local:8123');
+    assert.equal(got.connections[0].hasSecret, false);
+  } finally { s2.close(); }
+});
+
 test('ACCOUNTS=1: a game’s campaign page from Your games, the table display without a login, deleting a game', async () => {
   const gm = browser('10.9.0.1'), pl = browser('10.9.0.2'), tvb = browser('10.9.0.3');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);

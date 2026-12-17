@@ -274,10 +274,13 @@ export function mountRoutes(core, plus) {
     const m = modules.get(moduleId);
     if (!m || !modules.inLibrary(user.name, moduleId)) throw new Error('Add that module to your library first');
     if (m.kind === 'plugin') throw new Error('That’s a game plugin: turn it on in one of your games instead');
+    if (m.kind === 'connect') throw new Error('That’s a Connect template: add it to one of your games instead');
     const snap = modules.snapshot(moduleId);
     const game = gameFromModule(snap, { id, title, gm: user.name });
     game.page = { ...normalPage(game.page), title: title || game.page.title };
     fs.writeFileSync(path.join(ROOMS_DIR, `${id}.json`), JSON.stringify(game));
+    // its Lantern Connect setup (no keys came with it: the new GM types their own)
+    if (snap.connect && core.importConnect) { try { core.importConnect(id, snap.connect, user.name); } catch (e) { log(`  ${id}: its Connect setup wasn't added: ${e.message}`); } }
     // the module's PDFs: shared with this game's players as the author had them
     for (const p of m.pdfs || []) if (p.share === 'all' && library.get(p.id)) library.update(p.id, id, { share: 'all' });
     modules.seen(user.name, moduleId);
@@ -347,7 +350,7 @@ export function mountRoutes(core, plus) {
     const m = modules.fromRoom(room);
     res.json({
       title: titleOf(room, saved), description: normalPage(saved.page).description, ruleset: saved.settings?.ruleset || '',
-      contents: { scenes: snap.scenes.length, notes: snap.notes.length, handouts: snap.handouts.length, npcs: snap.sheets.length, tracks: snap.audio?.tracks?.length || 0 },
+      contents: { scenes: snap.scenes.length, notes: snap.notes.length, handouts: snap.handouts.length, npcs: snap.sheets.length, tracks: snap.audio?.tracks?.length || 0, tables: (snap.tables?.length || 0) + (snap.npcs?.length || 0), connect: (saved.connect?.requests?.length || 0) + (saved.connect?.hooks?.length || 0) },
       pdfs: library.docs.map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
       module: m ? modules.card(m, req.user.name) : null,
     });
@@ -363,6 +366,12 @@ export function mountRoutes(core, plus) {
     for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio', 'tables']) include[k] = p.include?.[k] !== false;
     try {
       const snapshot = moduleSnapshot(saved, { gms: gmsOf(room, saved), include });
+      // Lantern Connect only when asked (its addresses may be the GM's own house), and never its keys
+      if (p.include?.connect === true && core.connectBundle) {
+        const b = core.connectBundle(room, { name: titleOf(room, saved) });
+        if (p.hideAddresses !== false) for (const c of b.connections) c.url = PLACEHOLDER_URL[c.kind] || c.url;
+        if (b.connections.length || b.hooks.length) snapshot.connect = b;
+      }
       // the cover: the picture asked for, or the game's own thumbnail
       let cover = typeof p.cover === 'string' ? p.cover : '';
       const thumb = path.join(ROOMS_DIR, `${room}.thumb.jpg`);
@@ -399,14 +408,42 @@ export function mountRoutes(core, plus) {
       announceDice(m.author); announceAchievements(m.author);
     } catch (e) { fail400(res, e); }
   });
+  // ----- Lantern Connect templates: publish from a table's Scene ▸ Connect…; add one to a game you run -----
+  const PLACEHOLDER_URL = { ha: 'http://homeassistant.local:8123', web: 'https://example.com', mqtt: 'mqtts://broker.example.com:8883' };
+  app.post('/api/connect-templates/publish', ...body, signedIn, (req, res) => {
+    try {
+      if (!core.cleanConnectBundle) throw new Error('This server’s Lantern is too old for Connect templates');
+      if (!gamesYouRun(req.user).length) throw new Error('Only GMs can publish Connect templates');
+      const raw = req.body?.bundle;
+      if (!raw || typeof raw !== 'object') throw new Error('Nothing to publish');
+      const b = core.cleanConnectBundle({ ...raw, name: String(req.body?.title || raw.name || '').slice(0, 80) });
+      if (!b.requests.length && !b.hooks.length) throw new Error('Add a request or a webhook first: a template of connections alone does nothing');
+      if (req.body?.hideAddresses !== false) for (const c of b.connections) c.url = PLACEHOLDER_URL[c.kind] || c.url;
+      const other = Object.values(modules.mods).find((m) => m.kind === 'connect' && m.title.toLowerCase() === b.name.toLowerCase() && m.author !== req.user.name && !m.origin && !m.withdrawn);
+      if (other) throw new Error(`${other.author} has already published one called “${b.name}”: give yours another name`);
+      // keep the file in the shape the core reads back (connection refs, no ids)
+      const file = { lantern: 'connect', version: 1, name: b.name, about: b.about,
+        connections: b.connections.map(({ id, by, ...c }) => ({ ref: id, ...c })), requests: b.requests.map(({ id, ...r }) => r), hooks: b.hooks };
+      const m = modules.publishConnect({ author: req.user.name, bundle: file, summary: core.connectSummary(b), description: req.body?.description, visibility: req.body?.visibility, shareOk: !!req.body?.shareOk });
+      log(`  ${req.user.name} published the Connect template "${m.title}" (version ${m.version}, ${m.visibility})`);
+      if (m.visibility === 'public' && m.version === 1) tell('module', { id: m.id, title: m.title, author: m.author });
+      res.json({ module: modules.card(m, req.user.name) });
+      announceDice(m.author); announceAchievements(m.author);
+    } catch (e) { fail400(res, e); }
+  });
   app.get('/api/modules/:id/use', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json({ games: gamesYouRun(req.user) }));
   app.post('/api/modules/:id/use', ...body, signedIn, (req, res) => {
     const m = mod(req, res); if (!m) return;
     try {
-      if (m.kind !== 'plugin') throw new Error('That isn’t a plugin');
+      if (m.kind !== 'plugin' && m.kind !== 'connect') throw new Error('That isn’t a plugin');
       if (!modules.inLibrary(req.user.name, m.id) && !mine(req, m)) throw new Error('Add it to your library first');
       const room = String(req.body?.room || '');
       if (accounts.roleIn(req.user.name, room) !== 'gm') throw new Error('Pick one of the games you run');
+      if (m.kind === 'connect') {
+        const r = core.importConnect(room, modules.connectBundle(m), req.user.name);
+        modules.seen(req.user.name, m.id);
+        return res.json({ title: titleOf(room), added: r.summary, needKeys: r.needKeys });
+      }
       const p = core.gamePlugins.install(fs.readFileSync(modules.pluginPath(m)), req.user.name);
       core.gamePlugins.enable(room, p.key);
       modules.seen(req.user.name, m.id);
@@ -419,6 +456,9 @@ export function mountRoutes(core, plus) {
     const m = mod(req, res); if (!m) return;
     if (m.visibility !== 'public') return res.status(403).json({ error: 'Private modules stay on this server' });
     if (!modules.inLibrary(req.user.name, m.id) && !mine(req, m)) return res.status(403).json({ error: 'Add it to your library first' });
+    if (m.kind === 'connect') { // a Connect template goes out as a .lantern-connect file (Scene ▸ Connect… ▸ Open a Connect file…)
+      return res.set('Content-Disposition', `attachment; filename="${m.title.replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60) || 'connect'}.lantern-connect"`).type('application/json').sendFile(modules.connectPath(m));
+    }
     if (m.kind === 'plugin') { // a plugin goes out as its own .zip, to open at any Lantern's Library ▸ Plugins
       return res.set('Content-Disposition', `attachment; filename="${(m.plugin?.id || 'plugin').replace(/[^\w-]/g, '')}-${String(m.plugin?.version || m.version).replace(/[^\w.-]/g, '')}.zip"`).type('application/zip').sendFile(modules.pluginPath(m));
     }
