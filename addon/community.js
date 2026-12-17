@@ -108,6 +108,7 @@ const VIS = ['public', 'private'];
 const counts = (snap) => ({
   scenes: snap.scenes?.length || 0, notes: snap.notes?.length || 0, handouts: snap.handouts?.length || 0,
   npcs: snap.sheets?.length || 0, tracks: snap.audio?.tracks?.length || 0, tables: snap.tables?.length || 0,
+  connect: snap.connect?.requests?.length || 0,
 });
 
 export class Modules {
@@ -213,6 +214,33 @@ export class Modules {
     return m;
   }
 
+  // ---------- Lantern Connect templates (the core's .lantern-connect: connections, requests, webhooks; never keys) ----------
+  /** The template this person already published under this title, if any (publishing again makes a new version). */
+  fromConnect(author, title) { return Object.values(this.mods).find((m) => m.kind === 'connect' && m.author === author && m.title.toLowerCase() === String(title).toLowerCase() && !m.origin) || null; }
+  connectPath(m) { return path.join(this.dir, m.id, `v${m.version}.json`); }
+  connectBundle(m) { return JSON.parse(fs.readFileSync(this.connectPath(m), 'utf8')); }
+  /** Publish a Connect template. bundle: already checked by the core's cleanConnectBundle; summary: its connectSummary. */
+  publishConnect({ author, bundle, summary, description = '', visibility = 'private', shareOk = false }) {
+    if (!VIS.includes(visibility)) throw new Error('Pick public or private');
+    if (visibility === 'public' && !shareOk) throw new Error('Tick the box to say this is yours to share, or publish it as private');
+    let m = this.fromConnect(author, bundle.name);
+    const now = Date.now();
+    if (m) { try { fs.rmSync(this.connectPath(m), { force: true }); } catch { /* already gone */ } m.version += 1; }
+    else { m = { id: newId(), kind: 'connect', room: '', author, published: now, version: 1, reviews: [] }; this.mods[m.id] = m; }
+    const json = JSON.stringify(bundle);
+    Object.assign(m, {
+      title: clip(bundle.name, 80), description: clip(description || bundle.about, 4000), ruleset: '', visibility,
+      shareOk: visibility === 'public' && !!shareOk, cover: m.cover || '', pdfs: [],
+      connect: { text: clip(summary.text, 300), kinds: summary.kinds, connections: summary.connections, requests: summary.requests, hooks: summary.hooks },
+      contents: {}, size: json.length, updated: now, withdrawn: false,
+    });
+    fs.mkdirSync(path.dirname(this.connectPath(m)), { recursive: true });
+    fs.writeFileSync(this.connectPath(m), json);
+    this.addToLibrary(author, m.id);
+    this.store.save();
+    return m;
+  }
+
   /** Stop offering it; anyone who added it keeps it in their library. */
   withdraw(id, on = true) {
     const m = this.get(id);
@@ -301,6 +329,7 @@ export class Modules {
     if (!m) throw new Error('No such module');
     if (m.visibility !== 'public') throw new Error('Only public modules can be exported');
     if (m.kind === 'plugin') throw new Error('A plugin is downloaded as its .zip');
+    if (m.kind === 'connect') throw new Error('A Connect template is downloaded as its .lantern-connect file');
     const snap = this.snapshot(id);
     const files = assetsOf(snap).map((f) => ({ name: `uploads/${f}`, file: path.join(this.uploadsDir, f) }));
     const docs = [];

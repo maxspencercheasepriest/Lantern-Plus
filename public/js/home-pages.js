@@ -59,18 +59,18 @@ export function initPages(k) {
   function card(m, where) {
     return `<article class="game module" data-module="${esc(m.id)}">
       <div class="game-thumb">
-        ${m.cover ? `<img src="${esc(m.cover)}" alt="" loading="lazy">` : m.kind === 'plugin' ? '<span class="plugin-mark" aria-hidden="true">🧩</span>' : '<span class="flame big"></span>'}
+        ${m.cover ? `<img src="${esc(m.cover)}" alt="" loading="lazy">` : m.kind === 'plugin' ? '<span class="plugin-mark" aria-hidden="true">🧩</span>' : m.kind === 'connect' ? '<span class="plugin-mark" aria-hidden="true">🔗</span>' : '<span class="flame big"></span>'}
         <span class="badge corner ${m.visibility === 'public' ? 'pub' : ''}">${m.visibility === 'public' ? 'Public' : 'Private'}</span>
         ${where === 'library' && m.update ? '<span class="badge corner-left hot">Updated</span>' : ''}
         ${m.withdrawn ? '<span class="badge corner-left">Withdrawn</span>' : ''}
       </div>
       <div class="game-body">
         <h2 class="game-name">${esc(m.title)}</h2>
-        <p class="muted small">${m.kind === 'plugin' ? 'Game plugin' : esc(rulesetName(m.ruleset))} · ${byLine(m)}</p>
+        <p class="muted small">${m.kind === 'plugin' ? 'Game plugin' : m.kind === 'connect' ? 'Connect template' : esc(rulesetName(m.ruleset))} · ${byLine(m)}</p>
         <p class="small">${stars(m.stars)} <span class="muted">${m.reviews ? `${m.stars} (${m.reviews})` : 'No reviews yet'}</span></p>
-        <p class="muted small">${esc(m.kind === 'plugin' ? pluginLine(m.plugin?.has) : contentsLine(m.contents))}${m.size ? ` · ${sizeOf(m.size)}` : ''}</p>
+        <p class="muted small">${esc(m.kind === 'plugin' ? pluginLine(m.plugin?.has) : m.kind === 'connect' ? m.connect?.text || '' : contentsLine(m.contents))}${m.size ? ` · ${sizeOf(m.size)}` : ''}</p>
         <div class="game-actions">
-          ${where === 'library' && m.kind === 'plugin' ? `<button class="btn primary" data-open="${esc(m.id)}">Turn on in a game…</button>`
+          ${where === 'library' && (m.kind === 'plugin' || m.kind === 'connect') ? `<button class="btn primary" data-open="${esc(m.id)}">${m.kind === 'connect' ? 'Add to a game…' : 'Turn on in a game…'}</button>`
             : where === 'library' ? `<button class="btn primary" data-start="${esc(m.id)}">Start a game</button>` : m.inLibrary ? '<span class="badge">In your library</span>' : `<button class="btn primary" data-add="${esc(m.id)}">Add to library</button>`}
           <button class="btn ghost" data-open="${esc(m.id)}">Details</button>
         </div>
@@ -125,10 +125,11 @@ export function initPages(k) {
     const myReview = m.reviews.find((r) => r.by === me.name);
     const canReview = !m.canEdit || m.origin;
     $('#mod-title').textContent = m.title;
+    const tool = m.kind === 'plugin' || m.kind === 'connect';
     $('#mod-body').innerHTML = `
-      <div class="mod-cover${m.kind === 'plugin' && !m.cover ? ' plugin' : ''}" ${m.cover ? `style="background-image:url('${esc(m.cover)}')"` : ''}>${m.kind === 'plugin' && !m.cover ? '<span class="plugin-mark" aria-hidden="true">🧩</span>' : ''}</div>
+      <div class="mod-cover${tool && !m.cover ? ' plugin' : ''}" ${m.cover ? `style="background-image:url('${esc(m.cover)}')"` : ''}>${tool && !m.cover ? `<span class="plugin-mark" aria-hidden="true">${m.kind === 'connect' ? '🔗' : '🧩'}</span>` : ''}</div>
       <div class="mod-meta">
-        <span class="chip">${m.kind === 'plugin' ? '🧩 Game plugin' : esc(rulesetName(m.ruleset))}</span>
+        <span class="chip">${m.kind === 'plugin' ? '🧩 Game plugin' : m.kind === 'connect' ? '🔗 Connect template' : esc(rulesetName(m.ruleset))}</span>
         <span class="chip ${m.visibility === 'public' ? 'pub' : ''}">${m.visibility === 'public' ? 'Public: can be exported' : 'Private: stays on this server'}</span>
         <span class="chip">Version ${m.version} · ${esc(new Date(m.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
         ${m.size ? `<span class="chip">${sizeOf(m.size)}</span>` : ''}
@@ -137,14 +138,15 @@ export function initPages(k) {
       ${m.update ? `<p class="note">There's a newer version than the one you added. New games you start get version ${m.version}; games you've already started stay as they are.</p>` : ''}
       <div class="md mod-desc">${m.description ? renderMarkdown(m.description) : '<p class="muted">No description.</p>'}</div>
       <h3>What's in it</h3>
-      <p>${esc((m.kind === 'plugin' ? pluginLine(m.plugin?.has) : contentsLine(m.contents)) || 'Nothing listed')}</p>
+      <p>${esc((m.kind === 'plugin' ? pluginLine(m.plugin?.has) : m.kind === 'connect' ? m.connect?.text : contentsLine(m.contents)) || 'Nothing listed')}</p>
+      ${m.kind === 'connect' ? '<p class="muted small">A Connect template adds connections, requests and webhooks to a game you run (Scene ▸ Connect…). No keys come with it: type your own, and check each address before you switch it on.</p>' : ''}
       ${m.kind === 'plugin' ? `<p class="muted small">A game plugin adds a game to Lantern: turn it on in a game you run, then pick it as the game in the Scene tab.${m.plugin?.licence ? ` Licence: ${esc(m.plugin.licence)}.` : ''}</p>` : ''}
       ${m.pdfs?.length ? `<p class="small">PDFs: ${m.pdfs.map((p) => esc(p.title)).join(', ')}</p>` : ''}
       <div class="mod-actions">
-        ${m.inLibrary && m.kind === 'plugin' ? `<span class="inline mod-use"><select data-use-room aria-label="Which game"><option value="">Turn it on in…</option></select><button class="btn primary" data-m="use">Turn it on</button></span><button class="btn ghost" data-m="unlib">Remove from my library</button>`
+        ${m.inLibrary && tool ? `<span class="inline mod-use"><select data-use-room aria-label="Which game"><option value="">${m.kind === 'connect' ? 'Add it to…' : 'Turn it on in…'}</option></select><button class="btn primary" data-m="use">${m.kind === 'connect' ? 'Add it' : 'Turn it on'}</button></span><button class="btn ghost" data-m="unlib">Remove from my library</button>`
           : m.inLibrary ? `<button class="btn primary" data-m="start">Start a game from it</button><button class="btn ghost" data-m="unlib">Remove from my library</button>`
           : `<button class="btn primary" data-m="lib">Add to library</button>`}
-        ${m.canExport ? `<a class="btn" data-m="export" download>${m.kind === 'plugin' ? 'Download (.zip)' : 'Export .lantern file'}</a>` : ''}
+        ${m.canExport ? `<a class="btn" data-m="export" download>${m.kind === 'plugin' ? 'Download (.zip)' : m.kind === 'connect' ? 'Download (.lantern-connect)' : 'Export .lantern file'}</a>` : ''}
         <span class="grow"></span>
         ${m.canEdit && !m.origin ? `<button class="btn ghost" data-m="withdraw">${m.withdrawn ? 'Offer it again' : 'Withdraw'}</button>` : ''}
         ${me.admin ? '<button class="btn ghost danger" data-m="takedown" title="Remove it from this server: gone from the marketplace and every library">Take down</button>' : ''}
@@ -175,12 +177,12 @@ export function initPages(k) {
         if (a.m === 'lib') { await api(`/api/modules/${id}/library`, { on: true }); toast('Added to your library'); }
         else if (a.m === 'unlib') { if (!confirm(`Take ${m.title} out of your library? Games you started from it stay.`)) return; await api(`/api/modules/${id}/library`, { on: false }); }
         else if (a.m === 'start') { $('#dlg-module').close(); return k.openNewGame(id); }
-        else if (a.m === 'export') { if (m.kind !== 'plugin') toast('Getting the file ready: big modules take a minute'); return; }
+        else if (a.m === 'export') { if (!tool) toast('Getting the file ready: big modules take a minute'); return; }
         else if (a.m === 'use') {
           const room = $('[data-use-room]', body)?.value;
           if (!room) { err.textContent = 'Pick a game first'; return; }
           const r = await api(`/api/modules/${id}/use`, { room });
-          toast(`${m.title} is on in ${r.title}${r.ruleset ? ': pick it as the game in the Scene tab' : ''}`);
+          toast(m.kind === 'connect' ? `Added to ${r.title}: ${r.added}.${r.needKeys?.length ? ` Type the keys for ${r.needKeys.join(', ')} in Scene ▸ Connect….` : ''}` : `${m.title} is on in ${r.title}${r.ruleset ? ': pick it as the game in the Scene tab' : ''}`);
           return;
         }
         else if (a.m === 'withdraw') { await api(`/api/modules/${id}/withdraw`, { on: !m.withdrawn }); toast(m.withdrawn ? 'Back in the marketplace' : 'Withdrawn: anyone who added it keeps it'); }

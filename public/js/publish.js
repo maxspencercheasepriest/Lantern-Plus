@@ -43,6 +43,8 @@ export async function openPublish() {
       ${part('sheets', 'NPC sheets', c.npcs)}
       ${part('audio', 'Music and sound', c.tracks)}
       ${part('tables', 'Random tables and NPC library', c.tables)}
+      ${c.connect ? `<label class="check"><input type="checkbox" name="inc-connect"> Lantern Connect setup <span class="muted small">(${c.connect}; never its keys. Off unless you tick it)</span></label>
+      <label class="check"><input type="checkbox" name="hideAddresses" checked> Leave my Connect addresses out (they may be your own house’s)</label>` : ''}
       <p class="muted small">Always left out: chat, players' characters, session write-ups, fog players have uncovered, secret doors they've found, and who's played.</p>
     </fieldset>
     <fieldset>
@@ -88,13 +90,13 @@ export async function openPublish() {
     ev.preventDefault();
     err.textContent = '';
     const include = {};
-    for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio']) include[k] = f[`inc-${k}`].checked;
+    for (const k of ['scenes', 'notes', 'handouts', 'sheets', 'audio', 'tables', 'connect']) if (f[`inc-${k}`]) include[k] = f[`inc-${k}`].checked;
     const btn = $('button[type=submit]', f);
     btn.disabled = true;
     try {
       const r = await api(`/api/games/${encodeURIComponent(store.room)}/publish`, {
         title: f.title.value, description: f.description.value, visibility: f.visibility.value, shareOk: f.shareOk.checked,
-        include, pdfs: [...f.querySelectorAll('[name=pdf]:checked')].map((x) => x.value), cover,
+        include, hideAddresses: f.hideAddresses ? f.hideAddresses.checked : true, pdfs: [...f.querySelectorAll('[name=pdf]:checked')].map((x) => x.value), cover,
       });
       toast(`Published “${r.module.title}” (version ${r.module.version}). It’s in the marketplace on My games.`);
       w.close();

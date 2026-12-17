@@ -68,6 +68,49 @@ function openPublishPlugin(p) {
   };
 }
 
+// ---------- Publish… in Scene ▸ Connect… (a Connect template for the marketplace) ----------
+try {
+  addExt('connect', {
+    label: 'Publish to the marketplace…',
+    title: 'Share this Connect setup (never its keys) as a template other GMs can add to their games',
+    show: () => store.isGM && !!store.account,
+    run: (ctx) => openPublishConnect(ctx),
+  });
+} catch { /* an older core without the connect place */ }
+async function openPublishConnect(ctx) {
+  let bundle;
+  try { bundle = await ctx.bundle({}); } catch (e) { return toast(e.message, true); }
+  const w = openWindow('publish-connect', { title: 'Publish a Connect template', width: 520, height: 600 });
+  const reqs = bundle.requests;
+  w.body.innerHTML = `<form class="pp-form">
+    <p class="muted small" style="margin-top:0">Other GMs on this server add it to a game from the marketplace, then type their own keys. Keys, passwords, MQTT user names and webhook addresses never go in.</p>
+    <label class="f">Name <input name="title" required maxlength="80" value="${esc(bundle.name === 'Lantern Connect' ? '' : bundle.name)}" placeholder="e.g. Home Assistant: crits flash the lights"></label>
+    <label class="f">What it does <textarea name="description" rows="4" maxlength="4000">${esc(bundle.about || '')}</textarea></label>
+    <fieldset><legend>Requests to include</legend>${reqs.map((r, i) => `<label class="check"><input type="checkbox" name="req" value="${i}" checked> ${esc(r.name)}</label>`).join('') || '<p class="muted small">No requests: only its webhooks go in.</p>'}</fieldset>
+    ${bundle.hooks.length ? `<label class="check"><input type="checkbox" name="hooks" checked> Its incoming webhooks (${bundle.hooks.length}; new addresses for whoever adds it)</label>` : ''}
+    <label class="check"><input type="checkbox" name="hideAddresses" checked> Leave my addresses out (they may be your own house’s); people fill in theirs</label>
+    <label class="check"><input type="radio" name="vis" value="private" checked> Private: on this server only</label>
+    <label class="check"><input type="radio" name="vis" value="public"> Public: others can download it as a file</label>
+    <label class="check"><input type="checkbox" name="shareOk"> This is mine to share</label>
+    <div class="row"><button class="btn primary">Publish</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const keep = new Set([...f.querySelectorAll('[name=req]:checked')].map((x) => Number(x.value)));
+      const requests = reqs.filter((r, i) => keep.has(i));
+      const used = new Set(requests.map((r) => r.connection));
+      const b = { ...bundle, name: f.title.value, requests, hooks: f.hooks?.checked ? bundle.hooks : [], connections: bundle.connections.filter((c) => used.has(c.ref)) };
+      const r = await fetch('/api/connect-templates/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bundle: b, title: f.title.value, description: f.description.value, visibility: f.vis.value, shareOk: f.shareOk.checked, hideAddresses: f.hideAddresses.checked }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'That didn’t publish');
+      w.close();
+      toast(`${d.module.title} is in the marketplace${d.module.version > 1 ? ` (version ${d.module.version})` : ''}`);
+    } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+
 // ---------- the character vault ----------
 addExt('sheet', {
   label: 'Save to my vault',
