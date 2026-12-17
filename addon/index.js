@@ -369,6 +369,8 @@ export function lanternPlus(opts = {}) {
           postChat(r, hallMsg(`☠️ ${e.name} has fallen.${e.epitaph ? ` “${e.epitaph}”` : ''}${e.wantVote ? ' The table votes at the end of the session on whether they enter the Hall of Heroes.' : ''}`));
         }
         sendHall(r);
+        // tell the logic editor (core 0.65.0+): its "Character goes down" trigger, event "dies"
+        try { core.logicFire?.(r, 'down', { who: sheet.owner || '', gm: false, npc: false, event: 'dies', sheet: { id: sheet.id, name: d.name || '' } }); } catch { /* an older core */ }
         ok(ack, { id: e.id });
       }));
       socket.on('hall:edit', guard((p, ack) => {
