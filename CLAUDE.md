@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.62.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.62.1** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -9,7 +9,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 - **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.65.0, commit 7959be4, since Plus 0.61.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.65.1, commit 0f3f8bc, since Plus 0.62.1): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -101,6 +101,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Logic editor phase 2** (core 0.65.0, Plus 0.61.0, Flick's "All please" 17 Dec 2026): areas, roll request cards, character nodes, NPC spawns, prop signals, subflows/links/catch, all core. Plus's part: `hall:fall` calls `core.logicFire(room, 'down', {who: owner, event: 'dies', sheet})`, so the logic editor's *Character goes down* trigger fires when the Hall of Heroes marks someone fallen. Phase 3 (marketplace kind `logic`) is still to come here.
 
 - **Lantern Connect phases 2 and 3** (core 0.63.0, Plus 0.59.0; Flick: "All please"): MQTT brokers, Lantern's own MQTT endpoint (`wss://lanternrpg.party/mqtt`, one login per game; this is how other GMs' Home Assistants reach their games without exposing their house), logic nodes and `.lantern-connect` files are all core (new npm deps mqtt, aedes, ws; no new root files). `connectPolicy` covers MQTT brokers too. Plus adds the marketplace kind **`connect`**: `Modules.publishConnect` (file `modules/<id>/v<N>.json`, `fromConnect(author, title)` → new version, `connect` {text, kinds, counts}), `POST /api/connect-templates/publish` {bundle, title, description, visibility, shareOk, hideAddresses (default on: addresses become placeholders)}, `POST /api/modules/:id/use` adds one to a game you run (`core.importConnect`; answers `needKeys`), export sends the `.lantern-connect` file, starting a game from one is refused. Modules: the publish dialog's *Lantern Connect setup* (off unless ticked, addresses left out by default) → `snapshot.connect`, added by `startFromModule` and the core's `importModule`. plus.js: **Publish to the marketplace…** in Scene ▸ Connect… (core ext kind `connect`); home-pages.js 🔗 cards, **Add to a game…**. Test at the end of the plugins test area in `test/accounts.test.js`. Not built: admin connections lent to games.
+
+- **Props per game** (core 0.65.1, Plus 0.62.1; Flick 18 Dec 2026: props added for the Thaw game showed in every game): all core. Uploaded prop collections belong to the game they were added in; older ones go to the games that used them, else stay everywhere with an *every game* tag and a GM **Only this game** button.
 
 ## Backlog
 
