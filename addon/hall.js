@@ -52,8 +52,8 @@ export function cleanMemorial(x = {}) {
 }
 
 /** A tribute, memory or quote. Throws with what to fix. */
-export function cleanTribute(x = {}) {
-  const kind = Object.hasOwn(TRIBUTE_KINDS, x.kind) ? x.kind : 'tribute';
+export function cleanTribute(x = {}, kinds = TRIBUTE_KINDS) {
+  const kind = Object.hasOwn(kinds, x.kind) ? x.kind : Object.keys(kinds)[0];
   const text = clip(x.text, 500);
   if (!text) throw new Error('Write something first');
   return { kind, text };
@@ -88,8 +88,9 @@ export function voteLine(e) {
 }
 
 export class Hall {
-  constructor(dataDir) {
-    this.file = path.join(dataDir, 'hall.json');
+  constructor(dataDir, file = 'hall.json') {
+    this.file = path.join(dataDir, file);
+    this.kinds = TRIBUTE_KINDS;
     this.data = { entries: {}, looks: {} };
     try { Object.assign(this.data, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { /* none yet */ }
     // a vote is kept in memory while it's open: one cut short by a restart goes back to waiting for its vote
@@ -195,7 +196,7 @@ export class Hall {
     const e = this.get(id);
     if (!e) throw new Error('No such entry');
     if (e.tributes.length >= LIMITS.tributes) throw new Error('This entry has as many tributes as it can hold');
-    const t = { id: newId(), by, ...cleanTribute(input), at: now };
+    const t = { id: newId(), by, ...cleanTribute(input, this.kinds), at: now };
     e.tributes.push(t);
     this.save();
     return t;
@@ -205,7 +206,7 @@ export class Hall {
     const t = this.get(id)?.tributes.find((x) => x.id === tid);
     if (!t) throw new Error('No such tribute');
     if (t.by !== by) throw new Error('You can only change your own tributes');
-    Object.assign(t, cleanTribute(input), { edited: Date.now() });
+    Object.assign(t, cleanTribute(input, this.kinds), { edited: Date.now() });
     this.save();
     return t;
   }

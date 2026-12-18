@@ -28,6 +28,7 @@ export const EVENTS = {
   module: 'a module is published to the marketplace: { id, title, author }',
   thread: 'a new forum thread on a public board: { id, board, title, by }',
   memorial: 'a character is inducted into the Hall of Fallen Heroes: { id, name, player, room, title, epitaph, unanimous }',
+  infamy: 'a villain is voted into the Hall of Infamy: { id, name, room, title, fate, foe, unanimous }',
   test: 'the Send a test button in the People window: {}',
 };
 const SETTING_TYPES = ['text', 'secret', 'url', 'check', 'select'];

@@ -36,6 +36,15 @@ export function initPages(k) {
       scrollTo(0, 0);
       return !rest || rest === 'archive' ? loadHall(rest === 'archive') : loadHallEntry(decodeURIComponent(rest));
     }
+    // the Hall of Infamy: #infamy, #infamy/archive, #infamy/<entry>
+    if (page === 'infamy' || page.startsWith('infamy/')) {
+      current = 'infamy';
+      for (const a of document.querySelectorAll('#dash-nav a')) a.classList.toggle('active', a.dataset.page === 'infamy');
+      for (const box of document.querySelectorAll('[data-pagebox]')) box.hidden = box.dataset.pagebox !== 'infamy';
+      const rest = page.slice(7);
+      scrollTo(0, 0);
+      return !rest || rest === 'archive' ? loadInfamy(rest === 'archive') : loadInfamyEntry(decodeURIComponent(rest));
+    }
     // the forum: #forum, #forum/b/<board>, #forum/t/<thread>
     if (page === 'forum' || page.startsWith('forum/')) {
       current = 'forum';
@@ -583,6 +592,101 @@ export function initPages(k) {
           li.querySelector('form').onsubmit = async (fe) => {
             fe.preventDefault();
             try { await api(`/api/hall/${encodeURIComponent(id)}/tribute/${tid}/edit`, { kind: t.kind, text: li.querySelector('textarea').value }); loadHallEntry(id); } catch (er) { toast(er.message, true); }
+          };
+        }
+      } catch (er) { toast(er.message, true); }
+    });
+  }
+
+  // ---------- the Hall of Infamy: villains the tables voted in, and the Rogues' gallery of your games ----------
+  const infamyFilter = { game: '', system: '', mine: false };
+  async function loadInfamy(archive = false) {
+    const box = $('#infamy');
+    box.innerHTML = '<p class="muted">Opening the Hall of Infamy…</p>';
+    let d;
+    try { d = await api('/api/infamy'); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const hv = await import('./hall-view.js');
+    const all = archive ? d.archive : d.inducted;
+    const games = [...new Map(all.map((e) => [e.room, e.gameTitle])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    const systems = [...new Set(all.map((e) => e.system))].sort();
+    const list = all.filter((e) => (!infamyFilter.game || e.room === infamyFilter.game) && (!infamyFilter.system || e.system === infamyFilter.system) && (!infamyFilter.mine || e.yours));
+    box.innerHTML = `<div class="hall-page">
+      <h1>${archive ? 'The Rogues’ gallery' : 'Hall of Infamy'}</h1>
+      <p class="muted">${archive ? 'Every villain brought down in your games, whatever the vote said.' : 'Villains brought down at a table on this server, whom their group voted infamous. Open one to read the grudges.'}</p>
+      <div class="hall-tabs">
+        <a class="btn${archive ? '' : ' on'}" href="#infamy">Hall of Infamy (${d.inducted.length})</a>
+        <a class="btn${archive ? ' on' : ''}" href="#infamy/archive">Rogues’ gallery (${d.archive.length})</a>
+        <span class="grow"></span>
+        ${games.length > 1 ? `<select data-if="game" aria-label="Game"><option value="">Every game</option>${games.map(([id, t]) => `<option value="${esc(id)}"${infamyFilter.game === id ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
+        ${systems.length > 1 ? `<select data-if="system" aria-label="Game system"><option value="">Every system</option>${systems.map((x) => `<option value="${esc(x)}"${infamyFilter.system === x ? ' selected' : ''}>${esc(rulesetName(x))}</option>`).join('')}</select>` : ''}
+        ${archive ? '' : `<label class="check small"><input type="checkbox" data-if="mine"${infamyFilter.mine ? ' checked' : ''}> Your games only</label>`}
+      </div>
+      ${list.length ? `<div class="hall-grid">${list.map((e) => hv.tileHtml(e, { systemName: rulesetName, href: `#infamy/${encodeURIComponent(e.id)}` })).join('')}</div>`
+        : `<p class="empty muted">${all.length ? 'Nobody matches those filters.' : archive ? 'No villain has been brought down in your games yet.' : 'The Hall of Infamy is empty for now. When a villain is defeated, the GM marks it from their sheet, and the table votes at the end of the session.'}</p>`}
+    </div>`;
+    hv.paintCards(box, list, { systemName: rulesetName });
+    for (const el of box.querySelectorAll('[data-if]')) el.onchange = () => { infamyFilter[el.dataset.if] = el.type === 'checkbox' ? el.checked : el.value; loadInfamy(archive); };
+  }
+  async function loadInfamyEntry(id) {
+    const box = $('#infamy');
+    box.innerHTML = '<p class="muted">Opening…</p>';
+    let d;
+    try { d = await api(`/api/infamy/${encodeURIComponent(id)}`); } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p><p><a href="#infamy">Back to the Hall of Infamy</a></p>`; return; }
+    const hv = await import('./hall-view.js');
+    const e = d.entry;
+    const inHall = e.status === 'inducted';
+    const face = (url) => (url ? `<img src="${esc(url)}" alt="">` : '');
+    const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    box.innerHTML = `<div class="hall-page">
+      <p><a href="${inHall ? '#infamy' : '#infamy/archive'}">← ${inHall ? 'Hall of Infamy' : 'Rogues’ gallery'}</a></p>
+      <article class="hall-entry hall-villain infamy-look-${esc(e.look)}">
+        <div>${hv.cardHtml(e)}</div>
+        <div>
+          <span class="hall-head">${inHall ? 'Hall of Infamy' : 'Rogues’ gallery'}</span>
+          ${e.returned ? `<span class="infamy-stamp">Returned!</span>${e.returned.note ? `<div class="small">${esc(e.returned.note)} (${esc(day(e.returned.at))})</div>` : ''}` : ''}
+          <span class="hall-name">${esc(e.name)}</span>
+          <div class="hall-facts">${esc(hv.factsLine(e, rulesetName))}</div>
+          ${hv.defeatLine(e) ? `<div class="hall-life">${esc(hv.defeatLine(e))}</div>` : ''}
+          ${e.epitaph ? `<span class="hall-epitaph">“${esc(e.epitaph)}”</span>` : ''}
+          <div class="hall-vote">${esc(e.voteLine)}</div>
+          <div class="small" style="margin-top:6px">${esc(e.gameTitle)} · defeated ${esc(day(e.diedAt))}</div>
+          ${e.remembered ? `<h3>Infamous for</h3><div class="hall-remembered md">${renderMarkdown(e.remembered)}</div>` : ''}
+          <h3>Grudges and memories</h3>
+          ${e.tributes.length ? `<ul class="hall-tributes">${e.tributes.map((t) => `<li data-t="${esc(t.id)}">
+            <div class="t-kind">${esc(d.kinds[t.kind] || 'Grudge')}</div>
+            <div class="t-text">${t.kind === 'quote' ? '“' : ''}${esc(t.text)}${t.kind === 'quote' ? '”' : ''}</div>
+            <div class="t-by">${face(t.avatar)}<a class="person-link" href="#u/${encodeURIComponent(t.by)}">${esc(t.by)}</a> · ${esc(ago(t.at))}
+              ${t.mine ? '<button type="button" data-tedit>Edit</button>' : ''}${t.mine || d.canMod ? '<button type="button" data-tdel>Remove</button>' : ''}</div>
+          </li>`).join('')}</ul>` : '<p class="muted small">No grudges yet.</p>'}
+          ${d.canTribute ? `<form class="hall-tribute-form">
+            <div class="row"><select name="kind">${Object.entries(d.kinds).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></div>
+            <textarea name="text" maxlength="500" placeholder="A grudge, a memory, or their last words" required></textarea>
+            <div class="row"><button class="btn primary">Add it</button></div>
+          </form>` : '<p class="muted small">Grudges come from the people who faced them.</p>'}
+        </div>
+      </article>
+    </div>`;
+    hv.paintCards(box, [e], { systemName: rulesetName });
+    const f = box.querySelector('.hall-tribute-form');
+    if (f) f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try { await api(`/api/infamy/${encodeURIComponent(id)}/tribute`, { kind: f.kind.value, text: f.text.value }); loadInfamyEntry(id); } catch (er) { toast(er.message, true); }
+    };
+    box.querySelector('.hall-tributes')?.addEventListener('click', async (ev) => {
+      const li = ev.target.closest('li[data-t]');
+      if (!li) return;
+      const tid = li.dataset.t;
+      const t = e.tributes.find((x) => x.id === tid);
+      try {
+        if (ev.target.closest('[data-tdel]')) {
+          if (!confirm('Remove this?')) return;
+          await api(`/api/infamy/${encodeURIComponent(id)}/tribute/${tid}/delete`, {});
+          loadInfamyEntry(id);
+        } else if (ev.target.closest('[data-tedit]')) {
+          li.innerHTML = `<form class="hall-tribute-form"><textarea maxlength="500">${esc(t.text)}</textarea><div class="row"><button class="btn primary">Save</button></div></form>`;
+          li.querySelector('form').onsubmit = async (fe) => {
+            fe.preventDefault();
+            try { await api(`/api/infamy/${encodeURIComponent(id)}/tribute/${tid}/edit`, { kind: t.kind, text: li.querySelector('textarea').value }); loadInfamyEntry(id); } catch (er) { toast(er.message, true); }
           };
         }
       } catch (er) { toast(er.message, true); }

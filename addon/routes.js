@@ -16,6 +16,7 @@ import { streakOf } from './seasons.js';
 import { EVENTS as SP_EVENTS } from './serverplugins.js';
 import { storageCounter } from './storage.js';
 import { voteLine, LOOKS, TRIBUTE_KINDS } from './hall.js';
+import { infamyLine, INFAMY_LOOKS, GRUDGE_KINDS } from './infamy.js';
 
 const HERE_R = path.dirname(fileURLToPath(import.meta.url));
 // the core's dice and token designs (shared/), next to its server.js: app/ in a package, core/ in this repo
@@ -32,7 +33,7 @@ export function mountRoutes(core, plus) {
     app, express, multer, log, VERSION, DATA_DIR, UPLOAD_DIR, ROOMS_DIR, GM_PASSWORD, RULESETS,
     rooms, getRoom, save, persisted, normalPage, sendPage, pageFor, sendLibraryAll, listCampaigns, slugOf, okRoomId, str, safeEqual,
   } = core;
-  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {}, hall, hallLook = () => 'plain' } = plus;
+  const { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice = () => {}, progressOf, achievementsOf, announceAchievements = () => {}, gamesOf, serverPlugins, tell = () => {}, hall, hallLook = () => 'plain', infamy, infamyLook = () => 'plain' } = plus;
   const library = new Proxy({}, { get: (t, k) => { const l = core.library; const v = l[k]; return typeof v === 'function' ? v.bind(l) : v; } });
   const authJson = express.json({ limit: '64kb' });
   // JSON only: a page on another site can't post JSON here with the cookie attached
@@ -640,6 +641,10 @@ export function mountRoutes(core, plus) {
       if (e.status === 'inducted' && (mine || fresh.games?.[e.room])) items.push({ kind: 'hall', at: e.vote?.at || e.diedAt, title: e.name, entry: e.id, game: e.gameTitle, mine });
       if (mine) for (const t of e.tributes) if (t.by !== fresh.name) items.push({ kind: 'tribute', at: t.at, title: e.name, entry: e.id, by: t.by, text: t.text.slice(0, 140) });
     }
+    // the Hall of Infamy: villains from your games voted in
+    for (const e of infamy?.all() || []) {
+      if (e.status === 'inducted' && fresh.games?.[e.room]) items.push({ kind: 'infamy', at: e.vote?.at || e.diedAt, title: e.name, entry: e.id, game: e.gameTitle });
+    }
     const read = fresh.notesRead || 0;
     const soon = (i) => i.kind === 'game' || i.kind === 'event';
     const recent = items.filter((i) => !soon(i)).sort((a, b) => b.at - a.at).slice(0, 40);
@@ -943,6 +948,50 @@ export function mountRoutes(core, plus) {
     const e = hall.get(String(req.params.id));
     if (!e || !canSeeEntry(req.user, e)) return res.status(404).json({ error: 'There’s no such entry in the Hall' });
     try { hall.deleteTribute(e.id, String(req.params.tid), req.user.name, canModEntry(req.user, e)); pokeTable(e.room); res.json({ ok: true }); } catch (er) { fail400(res, er); }
+  });
+
+  // ---------- the Hall of Infamy: the same rules for villains (Rogues' gallery = that game's members) ----------
+  const infamyCard = (e, u) => ({
+    id: e.id, room: e.room, gameTitle: e.gameTitle || e.room, name: e.name, system: e.system, portrait: e.portrait, card: e.card, facts: e.facts,
+    player: e.player, epitaph: e.epitaph, remembered: e.remembered, fate: e.fate || '', foe: e.foe || '', defeats: e.defeats || 1, returned: e.returned || null,
+    diedAt: e.diedAt, status: e.status, vote: e.vote, voteLine: infamyLine(e), look: infamyLook(e.room), tributes: e.tributes.length, yours: inGame(u, e), villain: true,
+  });
+  const pokeInfamy = (room) => { const r = rooms.get(room); if (r) for (const s of r.sockets) s.emit('plus:infamy', { changed: true }); };
+  const villainFor = (req, res) => {
+    const e = infamy.get(String(req.params.id));
+    if (!e || !canSeeEntry(req.user, e)) { res.status(404).json({ error: 'There’s no such villain in the Hall' }); return null; }
+    return e;
+  };
+  app.get('/api/infamy', signedIn, (req, res) => {
+    const u = req.user;
+    const inducted = infamy.inducted().map((e) => infamyCard(e, u));
+    const archive = infamy.all().filter((e) => e.status !== 'inducted' && inGame(u, e)).sort((a, b) => b.diedAt - a.diedAt).map((e) => infamyCard(e, u));
+    res.set('Cache-Control', 'no-cache').json({ inducted, archive, looks: INFAMY_LOOKS, avatars: accounts.avatars() });
+  });
+  app.get('/api/infamy/:id', signedIn, (req, res) => {
+    const e = villainFor(req, res);
+    if (!e) return;
+    const av = accounts.avatars();
+    res.set('Cache-Control', 'no-cache').json({
+      entry: { ...infamyCard(e, req.user), tributes: e.tributes.map((t) => ({ ...t, avatar: av[t.by] || null, mine: t.by === req.user.name })) },
+      canTribute: inGame(req.user, e), canMod: canModEntry(req.user, e), kinds: GRUDGE_KINDS, playerAvatar: av[e.player] || null,
+    });
+  });
+  app.post('/api/infamy/:id/tribute', ...body, signedIn, (req, res) => {
+    const e = villainFor(req, res);
+    if (!e) return;
+    if (!inGame(req.user, e)) return res.status(403).json({ error: 'Only people from that game can leave a grudge' });
+    try { const t = infamy.addTribute(e.id, req.user.name, req.body || {}); pokeInfamy(e.room); res.json({ tribute: t }); } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/infamy/:id/tribute/:tid/edit', ...body, signedIn, (req, res) => {
+    const e = villainFor(req, res);
+    if (!e) return;
+    try { const t = infamy.editTribute(e.id, String(req.params.tid), req.user.name, req.body || {}); pokeInfamy(e.room); res.json({ tribute: t }); } catch (er) { fail400(res, er); }
+  });
+  app.post('/api/infamy/:id/tribute/:tid/delete', jsonOnly, signedIn, (req, res) => {
+    const e = villainFor(req, res);
+    if (!e) return;
+    try { infamy.deleteTribute(e.id, String(req.params.tid), req.user.name, canModEntry(req.user, e)); pokeInfamy(e.room); res.json({ ok: true }); } catch (er) { fail400(res, er); }
   });
 
   app.get('/api/me/notifications', signedIn, (req, res) => res.set('Cache-Control', 'no-cache').json(notesFor(req.user)));

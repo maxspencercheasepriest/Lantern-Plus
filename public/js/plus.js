@@ -414,7 +414,7 @@ socket.on('plus:hall:vote', async (v) => {
   f.querySelector('[data-close-vote]')?.addEventListener('click', () => call(socket, 'hall:vote:close', {}).catch((er) => toast(er.message, true)));
 });
 socket.on('plus:hall:progress', ({ voted, of }) => {
-  const el = document.querySelector('.hall-ballot [data-progress]');
+  const el = document.querySelector('.hall-ballot:not(.infamy-ballot) [data-progress]');
   if (el && !/Thank you/.test(el.textContent)) el.textContent = `${voted} of ${of} have voted. It closes by itself when everyone has, or after 15 minutes.`;
 });
 socket.on('plus:hall:result', async (r) => {
@@ -426,4 +426,159 @@ socket.on('plus:hall:result', async (r) => {
       ${e.status === 'inducted' ? `<a class="btn" href="/home.html#hall/${encodeURIComponent(e.id)}" target="_blank" rel="noopener">See them in the Hall</a>` : ''}</div></div>`).join('')}
   </div>`;
   hv.paintCards(w.body, r.entries, { systemName: sysName });
+});
+
+// ---------- the Hall of Infamy: mark a villain defeated, the table's vote, this game's Rogues' gallery ----------
+const villainView = (e, look) => ({ ...e, villain: true, look: look || e.look });
+addExt('sheet', {
+  label: '💀 Mark as defeated…',
+  title: 'This villain has been brought down: keep them in the Rogues’ gallery, and let the table vote them into the Hall of Infamy',
+  show: () => store.isGM && !!store.account,
+  run: ({ sheet, flush }) => { flush?.(); openDefeat(sheet); },
+});
+addExt('campaign', {
+  label: '💀 Villains & Infamy…',
+  title: 'The villains brought down in this game, and the Hall of Infamy',
+  show: () => !!store.account,
+  run: () => openRogues(),
+});
+function openDefeat(sheet) {
+  const name = sheet.data?.name || 'This villain';
+  const w = openWindow(`infamy-defeat-${sheet.id}`, { title: `💀 ${name} is defeated`, width: 440, height: 600 });
+  w.body.innerHTML = `<form class="hall-fall-form">
+    <p class="muted small" style="margin:0">${esc(name)} goes into this game’s Rogues’ gallery for good, whatever the vote says. If they come back, mark them Returned! there, and you can defeat them again.</p>
+    <label class="f">How they were brought down <input name="fate" maxlength="200" placeholder="e.g. Thrown from the airship over the Channel"></label>
+    <label class="f">By whose hand <input name="foe" maxlength="80" placeholder="e.g. Ada Brightwater"></label>
+    <label class="f">Infamous for <textarea name="remembered" maxlength="1000" placeholder="e.g. Poisoning the Duke and framing the party for it"></textarea></label>
+    <label class="f">Last words <input name="epitaph" maxlength="200" placeholder="e.g. You haven’t seen the last of me."></label>
+    <label class="check"><input type="checkbox" name="vote" checked> Hold a Hall of Infamy vote at the end of the session</label>
+    <label class="check"><input type="checkbox" name="announce" checked> Announce it in chat</label>
+    <div class="row"><button class="btn primary">Mark as defeated</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await call(socket, 'infamy:defeat', { sheetId: sheet.id, fate: f.fate.value, foe: f.foe.value, remembered: f.remembered.value, epitaph: f.epitaph.value, vote: f.vote.checked, announce: f.announce.checked });
+      w.close();
+      toast(r.again ? `${name} is defeated again` : `${name} is in the Rogues’ gallery${f.vote.checked ? ': the table votes when you press End session…' : ''}`);
+    } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+async function openRogues() {
+  const w = openWindow('infamy-rogues', { title: '💀 Villains & the Hall of Infamy', width: 760, height: 640 });
+  w.body.innerHTML = '<p class="muted pad">Opening the Rogues’ gallery…</p>';
+  let d;
+  try { d = await call(socket, 'infamy:list', {}); } catch (e) { w.body.innerHTML = `<p class="error pad">${esc(e.message)}</p>`; return; }
+  const hv = await hallView();
+  const gm = store.isGM;
+  const waiting = d.entries.filter((e) => e.status === 'fallen' && e.wantVote);
+  const entries = d.entries.map((e) => villainView(e, d.look));
+  w.body.innerHTML = `<div class="hall-win infamy-win">
+    <p class="muted small" style="margin-top:0">Every villain brought down in this game stays here. Those the table votes in are in the <a href="/home.html#infamy" target="_blank" rel="noopener">Hall of Infamy</a>, which everyone on this server can see. Click one to read the grudges and add yours.</p>
+    ${gm ? `<div class="row">
+      <label>Look <select data-look><option value="auto">Match the game</option>${Object.entries(d.looks).map(([k, v]) => `<option value="${esc(k)}"${d.chosen === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      ${waiting.length && !d.vote ? `<button class="btn primary" data-vote>Hold the Hall of Infamy vote (${waiting.length})</button>` : ''}
+      ${d.vote ? '<button class="btn" data-close-vote>Close the Hall of Infamy vote</button>' : ''}
+    </div>` : ''}
+    ${entries.length ? `<div class="hall-grid">${entries.map((e) => `<div>${hv.tileHtml(e, { systemName: sysName })}${gm ? `<div class="hall-gm">
+      ${e.status === 'notInducted' && e.round < 2 && !d.vote ? `<button class="btn ghost" data-again="${esc(e.id)}">Vote again</button>` : ''}
+      ${e.status !== 'voting' ? `<button class="btn ghost" data-back="${esc(e.id)}">${e.returned ? 'Not back after all' : '😈 Returned!'}</button><button class="btn ghost" data-edit="${esc(e.id)}">Edit</button><button class="btn ghost" data-del="${esc(e.id)}">Delete</button>` : ''}</div>` : ''}</div>`).join('')}</div>`
+      : '<p class="muted">No villain has been defeated in this game yet. The GM marks one from their sheet: 💀 Mark as defeated…</p>'}
+  </div>`;
+  hv.paintCards(w.body, entries, { systemName: sysName });
+  const q = (s) => w.body.querySelector(s);
+  const fail = (er) => toast(er.message, true);
+  q('[data-look]')?.addEventListener('change', (e) => call(socket, 'infamy:look', { look: e.target.value }).then(openRogues).catch(fail));
+  q('[data-vote]')?.addEventListener('click', () => call(socket, 'infamy:vote:start', {}).catch(fail));
+  q('[data-close-vote]')?.addEventListener('click', () => call(socket, 'infamy:vote:close', {}).catch(fail));
+  w.body.onclick = async (e) => {
+    const t = e.target.closest('[data-again], [data-back], [data-edit], [data-del], .hall-tile');
+    if (!t) return;
+    const en = entries.find((x) => x.id === (t.dataset.again || t.dataset.back || t.dataset.edit || t.dataset.del || t.dataset.entry));
+    if (t.dataset.again) return call(socket, 'infamy:vote:start', { ids: [en.id] }).catch(fail);
+    if (t.dataset.back) return en.returned ? call(socket, 'infamy:returned', { id: en.id, on: false }).catch(fail) : openReturned(en);
+    if (t.dataset.del) {
+      if (!confirm(`Delete ${en.name} from the Rogues’ gallery? Their grudges go too. (Only for a defeat marked by mistake: if they came back, use Returned! instead.)`)) return;
+      return call(socket, 'infamy:delete', { id: en.id }).then(openRogues).catch(fail);
+    }
+    if (t.dataset.edit) return openEditVillain(en);
+    window.open(`/home.html#infamy/${encodeURIComponent(en.id)}`, '_blank', 'noopener');
+  };
+}
+function openReturned(en) {
+  const w = openWindow(`infamy-back-${en.id}`, { title: `😈 ${en.name} has returned`, width: 420, height: 300 });
+  w.body.innerHTML = `<form class="hall-fall-form">
+    <p class="muted small" style="margin:0">They stay in the Rogues’ gallery (and the Hall of Infamy, if they’re in it), marked Returned! Defeat them again from their sheet.</p>
+    <label class="f">How they came back <input name="note" maxlength="200" placeholder="e.g. Pulled from the sea by a fishing boat"></label>
+    <label class="check"><input type="checkbox" name="announce" checked> Announce it in chat</label>
+    <div class="row"><button class="btn primary">They’re back</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await call(socket, 'infamy:returned', { id: en.id, on: true, note: f.note.value, announce: f.announce.checked }); w.close(); } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+function openEditVillain(en) {
+  const w = openWindow(`infamy-edit-${en.id}`, { title: `Edit ${en.name}`, width: 440, height: 500 });
+  w.body.innerHTML = `<form class="hall-fall-form">
+    <label class="f">How they were brought down <input name="fate" maxlength="200" value="${esc(en.fate)}"></label>
+    <label class="f">By whose hand <input name="foe" maxlength="80" value="${esc(en.foe)}"></label>
+    <label class="f">Infamous for <textarea name="remembered" maxlength="1000">${esc(en.remembered)}</textarea></label>
+    <label class="f">Last words <input name="epitaph" maxlength="200" value="${esc(en.epitaph)}"></label>
+    <div class="row"><button class="btn primary">Save</button><span class="error small" role="alert"></span></div>
+  </form>`;
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await call(socket, 'infamy:edit', { id: en.id, fate: f.fate.value, foe: f.foe.value, remembered: f.remembered.value, epitaph: f.epitaph.value }); w.close(); } catch (er) { f.querySelector('.error').textContent = er.message; }
+  };
+}
+socket.on('plus:infamy', () => { if (document.querySelector('.infamy-win')?.isConnected) openRogues(); });
+socket.on('plus:infamy:vote', async (v) => {
+  const hv = await hallView();
+  const w = openWindow('infamy-vote', { title: '💀 Hall of Infamy vote', width: 520, height: 620 });
+  const mayVote = v.players.includes(store.me);
+  const entries = v.entries.map((e) => villainView(e));
+  w.body.innerHTML = `<form class="hall-ballot infamy-ballot pad">
+    <p class="muted small" style="margin:0">Should they enter the Hall of Infamy, for everyone on this server to remember? Your vote is anonymous: only the totals are kept. A simple majority of the votes cast puts them in, and they stay in this game’s Rogues’ gallery either way.</p>
+    ${entries.map((e) => `<div class="ballot-row">${hv.cardHtml(e)}<div>
+      <b>${esc(e.name)}</b> <span class="muted small">${esc(hv.factsLine(e, sysName))}</span>
+      ${hv.defeatLine(e) ? `<p class="small" style="margin:4px 0">${esc(hv.defeatLine(e))}</p>` : ''}
+      ${e.epitaph ? `<p class="small" style="margin:4px 0"><i>“${esc(e.epitaph)}”</i></p>` : ''}
+      ${e.remembered ? `<p class="small muted" style="margin:4px 0">${esc(e.remembered)}</p>` : ''}
+      ${mayVote ? `<div class="choices">${[['yes', 'Infamous'], ['no', 'Not this time'], ['abstain', 'Abstain']].map(([k, l]) => `<label><input type="radio" name="c-${esc(e.id)}" value="${k}"${k === 'abstain' ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
+    </div></div>`).join('')}
+    ${mayVote ? '<div class="row"><button class="btn primary">Cast my vote</button></div>' : '<p class="muted small">You weren’t at the table when the vote opened, so you can’t vote this time.</p>'}
+    ${store.isGM ? '<button class="btn ghost" type="button" data-close-vote>Close the vote</button>' : ''}
+    <p class="muted small" data-progress>${v.voted} of ${v.of} have voted.</p>
+  </form>`;
+  hv.paintCards(w.body, entries, { systemName: sysName });
+  const f = w.body.querySelector('form');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const choices = Object.fromEntries(entries.map((en) => [en.id, f[`c-${en.id}`]?.value || 'abstain']));
+    try {
+      await call(socket, 'infamy:vote:cast', { id: v.id, choices });
+      for (const el of f.querySelectorAll('input, button[type=submit], button:not([type])')) el.disabled = true;
+      f.querySelector('[data-progress]').textContent = 'Thank you. Waiting for everyone else…';
+    } catch (er) { toast(er.message, true); }
+  };
+  f.querySelector('[data-close-vote]')?.addEventListener('click', () => call(socket, 'infamy:vote:close', {}).catch((er) => toast(er.message, true)));
+});
+socket.on('plus:infamy:progress', ({ voted, of }) => {
+  const el = document.querySelector('.infamy-ballot [data-progress]');
+  if (el && !/Thank you/.test(el.textContent)) el.textContent = `${voted} of ${of} have voted. It closes by itself when everyone has, or after 15 minutes.`;
+});
+socket.on('plus:infamy:result', async (r) => {
+  const hv = await hallView();
+  const w = openWindow('infamy-vote', { title: '💀 Hall of Infamy vote', width: 520, height: 620 });
+  const entries = r.entries.map((e) => villainView(e));
+  const line = (e) => (e.status === 'inducted' ? (e.vote.unanimous ? 'Into the Hall of Infamy, by unanimous vote' : `Into the Hall of Infamy (${e.vote.yes} to ${e.vote.no})`) : `Not this time (${e.vote.yes} to ${e.vote.no}): they stay in the Rogues’ gallery`);
+  w.body.innerHTML = `<div class="hall-ballot infamy-ballot pad">
+    ${entries.map((e) => `<div class="ballot-row">${hv.cardHtml(e)}<div><b>${esc(e.name)}</b><p>${e.status === 'inducted' ? '💀 ' : ''}${esc(line(e))}</p>
+      ${e.status === 'inducted' ? `<a class="btn" href="/home.html#infamy/${encodeURIComponent(e.id)}" target="_blank" rel="noopener">See them in the Hall of Infamy</a>` : ''}</div></div>`).join('')}
+  </div>`;
+  hv.paintCards(w.body, entries, { systemName: sysName });
 });

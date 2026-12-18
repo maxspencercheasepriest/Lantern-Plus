@@ -20,6 +20,7 @@ import { streakOf } from './seasons.js';
 import { ACHIEVEMENTS, achievementInput, earned } from './achievements.js';
 import { KUDOS, sessionDice, cleanVote, tally, resultsText } from './wrapup.js';
 import { Hall, cleanBallot, lookFor, LOOKS } from './hall.js';
+import { Infamy, infamyLookFor, infamyLine, INFAMY_LOOKS } from './infamy.js';
 
 // the core's character card facts (app/shared in a package, core/shared here)
 const HERE0 = path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +46,7 @@ export const PLUS_VERSION = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'pa
  * (start.mjs); left out for a plain `npm start` with logins.
  */
 export function lanternPlus(opts = {}) {
-  let accounts, modules, vault, lfg, forum, schedule, hall, stopBackups, quickTunnel, coreRef, serverPlugins;
+  let accounts, modules, vault, lfg, forum, schedule, hall, infamy, stopBackups, quickTunnel, coreRef, serverPlugins;
   /** A game's name for messages: its campaign page title, or its id. */
   const titleOf = (room) => {
     let r = coreRef?.rooms?.get(room);
@@ -60,10 +61,13 @@ export function lanternPlus(opts = {}) {
   };
   /** The Hall of Heroes look a game's memorial has: the GM's pick, else from its theme or game system. */
   const hallLook = (room) => { const r = roomData(room); return lookFor({ chosen: hall?.chosenLook(room), theme: r?.settings?.theme, ruleset: r?.settings?.ruleset }); };
+  /** The Hall of Infamy look a game's villains have. */
+  const infamyLook = (room) => { const r = roomData(room); return infamyLookFor({ chosen: infamy?.chosenLook(room), theme: r?.settings?.theme, ruleset: r?.settings?.ruleset }); };
   /** Tell the server plugins (Discord…) something happened. */
   const tell = (event, data) => { try { serverPlugins?.emit(event, data); } catch { /* never the table's problem */ } };
   const wrapups = new Map(); // room → the open end-of-session vote
   const memorials = new Map(); // room → the open memorial vote (who has voted, and the totals; never who voted what)
+  const infamyVotes = new Map(); // room → the open Hall of Infamy vote (the same: totals only)
   /** Someone's place on the dice ladder: games and hours from their account, the rest from the marketplace. */
   const progressOf = (u) => {
     const gmSessions = gamesOf(u).filter((g) => g.gm).reduce((a, g) => a + g.sessions, 0);
@@ -148,6 +152,7 @@ export function lanternPlus(opts = {}) {
       forum = new Forum(DATA_DIR);
       schedule = new Schedule(DATA_DIR);
       hall = new Hall(DATA_DIR);
+      infamy = new Infamy(DATA_DIR);
       // server plugins (Discord…): admins install and switch them on in the People window
       serverPlugins = new ServerPlugins({ dataDir: DATA_DIR, builtins: [path.join(HERE, 'server-plugins', 'discord')], log, version: PLUS_VERSION });
       serverPlugins.start().catch((e) => log('Server plugins:', e.message));
@@ -165,7 +170,7 @@ export function lanternPlus(opts = {}) {
           res.type('html').set('Cache-Control', 'no-cache').send(core.stampPage ? core.stampPage(html) : html);
         });
       }
-      mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf, serverPlugins, tell, titleOf, hall, hallLook });
+      mountRoutes(core, { accounts, modules, vault, lfg, forum, schedule, quickTunnel, opts, PLUS_VERSION, announceDice, progressOf, achievementsOf, announceAchievements, gamesOf, serverPlugins, tell, titleOf, hall, hallLook, infamy, infamyLook });
     },
 
     /** Who's joining: from their login, and only into a game that's theirs. */
@@ -256,6 +261,8 @@ export function lanternPlus(opts = {}) {
         // anyone who fell tonight comes first: the memorial vote opens alongside the wrap-up
         let memorial = null;
         try { if (!memorials.has(r.id)) memorial = startMemorial(r, null, me().name); } catch { /* nobody to vote */ }
+        // and villains brought down tonight: the Hall of Infamy vote opens too
+        try { if (!infamyVotes.has(r.id)) memorial = startInfamyVote(r, null, me().name) || memorial; } catch { /* nobody to vote */ }
         if (wrapups.has(r.id)) throw new Error('The wrap-up is already open');
         const players = people(r);
         if (players.length < 2) {
@@ -419,6 +426,133 @@ export function lanternPlus(opts = {}) {
         ok(ack);
       }));
 
+      // ----- the Hall of Infamy: villains brought down, and the table's vote (anonymous: only totals are kept) -----
+      const infamyMsg = (text) => ({ kind: 'text', from: 'Hall of Infamy', color: '#a0473c', isGM: true, text });
+      const villainEntry = (e) => ({ ...ballotEntry(e), fate: e.fate || '', foe: e.foe || '', defeats: e.defeats || 1, returned: e.returned || null });
+      const infamyState = (r) => {
+        const v = infamyVotes.get(r.id);
+        return v ? { id: v.id, entries: v.ids.map((id) => infamy.get(id)).filter(Boolean).map(villainEntry), voted: v.voted.size, of: v.players.length, players: v.players } : null;
+      };
+      const sendInfamy = (r) => { for (const s of r.sockets) s.emit('plus:infamy', { changed: true }); };
+      const closeInfamyVote = (r) => {
+        const v = infamyVotes.get(r.id);
+        if (!v || v.done) return;
+        v.done = true;
+        clearTimeout(v.timer);
+        infamyVotes.delete(r.id);
+        const results = v.ids.map((id) => infamy.closeVote(id, v.totals[id])).filter(Boolean);
+        const lines = results.map((e) => `- ${e.name}: ${e.status === 'inducted' ? (e.vote.unanimous ? 'into the Hall of Infamy, by unanimous vote' : `into the Hall of Infamy (${e.vote.yes} to ${e.vote.no})`) : `not infamous enough this time (${e.vote.yes} to ${e.vote.no}); they stay in the Rogues’ gallery`}`);
+        if (results.length) {
+          postChat(r, infamyMsg(`💀 The Hall of Infamy vote is in:\n${lines.join('\n')}`));
+          const page = (r.page = core.normalPage(r.page));
+          const d = new Date();
+          const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          if (page.log.length < 500) {
+            page.log.push({ id: core.uid(), title: `Hall of Infamy · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, date: day, text: results.map((e, i) => `**${e.name}**${e.fate ? ` (${e.fate})` : ''}\n${lines[i].replace(/^- .*?: /, '')}`).join('\n\n'), by: v.by, at: Date.now(), replies: [] });
+            core.sendPage(r); core.save(r);
+          }
+        }
+        for (const s of r.sockets) s.emit('plus:infamy:result', { id: v.id, entries: results.map((e) => ({ ...villainEntry(e), status: e.status, vote: e.vote })) });
+        sendInfamy(r);
+        for (const e of results) if (e.status === 'inducted') tell('infamy', { id: e.id, name: e.name, room: r.id, title: titleOf(r.id), fate: e.fate, foe: e.foe, unanimous: e.vote.unanimous });
+      };
+      /** Open the Hall of Infamy vote on `ids` (default: this game's villains waiting for one). Returns the vote, or null. */
+      const startInfamyVote = (r, ids, by) => {
+        if (infamyVotes.has(r.id)) throw new Error('The Hall of Infamy vote is already open');
+        const list = ids?.length ? ids : infamy.awaitingVote(r.id).map((e) => e.id);
+        if (!list.length) return null;
+        if (list.some((id) => infamy.get(id)?.room !== r.id)) throw new Error('That villain isn’t from this game');
+        const players = people(r);
+        if (!players.length) throw new Error('Nobody signed in is at the table to vote');
+        const entries = infamy.openVote(list);
+        const v = { id: core.uid(), by, ids: entries.map((e) => e.id), players, voted: new Set(), totals: Object.fromEntries(entries.map((e) => [e.id, { yes: 0, no: 0, abstain: 0 }])), done: false };
+        v.timer = setTimeout(() => closeInfamyVote(r), 15 * 60e3);
+        v.timer.unref?.();
+        infamyVotes.set(r.id, v);
+        const state = infamyState(r);
+        for (const s of r.sockets) s.emit('plus:infamy:vote', state);
+        sendInfamy(r);
+        return v;
+      };
+      const villainOf = (p) => {
+        const e = infamy.get(String(p.id || ''));
+        if (!e || e.room !== room().id) throw new Error('No such entry');
+        return e;
+      };
+      socket.on('infamy:list', guard((p, ack) => {
+        const r = room();
+        infamy.retitle(r.id, core.normalPage(r.page).title);
+        ok(ack, { entries: infamy.inRoom(r.id).map((e) => ({ ...e, voteLine: infamyLine(e) })), look: infamyLook(r.id), chosen: infamy.chosenLook(r.id), looks: INFAMY_LOOKS, vote: infamyState(r), voted: !!infamyVotes.get(r.id)?.voted.has(me().name) });
+      }));
+      socket.on('infamy:defeat', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can mark a villain as defeated');
+        const r = room();
+        const sheet = r.sheets.find((x) => x.id === p.sheetId);
+        if (!sheet) throw new Error('No such sheet');
+        const d = sheet.data || {};
+        let facts = null;
+        try { const f = CARDS.cardFacts(sheet.system, d); facts = { subtitle: f.subtitle || '', stats: (f.stats || []).slice(0, 12), extras: (f.extras || []).slice(0, 6) }; } catch { /* a plugin's sheet we can't read */ }
+        const again = !!infamy.forSheet(r.id, sheet.id)?.returned;
+        const e = infamy.defeat({
+          room: r.id, gameTitle: core.normalPage(r.page).title || r.id, sheetId: sheet.id, name: d.name, system: sheet.system,
+          portrait: d.portrait, card: d.card, facts, player: sheet.owner, sessions: 0,
+        }, p, me().name, { wantVote: p.vote !== false });
+        if (p.announce !== false) {
+          const how = [e.fate, e.foe ? `by ${e.foe}` : ''].filter(Boolean).join(', ');
+          postChat(r, infamyMsg(`💀 ${e.name} has been defeated${again ? ` again (defeat number ${e.defeats})` : ''}${how ? `: ${how}` : ''}.${e.epitaph ? ` Last words: “${e.epitaph}”` : ''}${!again && e.wantVote ? ' The table votes at the end of the session on whether they enter the Hall of Infamy.' : ''}`));
+        }
+        sendInfamy(r);
+        ok(ack, { id: e.id, again });
+      }));
+      socket.on('infamy:edit', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can change an entry');
+        infamy.edit(villainOf(p).id, p);
+        sendInfamy(room()); ok(ack);
+      }));
+      socket.on('infamy:delete', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can delete an entry');
+        const e = villainOf(p);
+        if (e.status === 'voting') throw new Error('Wait until the vote has closed');
+        infamy.remove(e.id);
+        sendInfamy(room()); ok(ack);
+      }));
+      socket.on('infamy:returned', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can say a villain is back');
+        const e = infamy.setReturned(villainOf(p).id, p.on !== false, p.note);
+        if (e.returned && p.announce !== false) postChat(room(), infamyMsg(`😈 ${e.name} has returned!${e.returned.note ? ` ${e.returned.note}` : ''}`));
+        sendInfamy(room()); ok(ack);
+      }));
+      socket.on('infamy:look', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can change the look');
+        infamy.setLook(room().id, String(p.look || 'auto'));
+        sendInfamy(room()); ok(ack, { look: infamyLook(room().id) });
+      }));
+      socket.on('infamy:vote:start', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can start the Hall of Infamy vote');
+        const ids = Array.isArray(p.ids) ? p.ids.map(String).slice(0, 20) : null;
+        const v = startInfamyVote(room(), ids, me().name);
+        if (!v) throw new Error('No villain is waiting for a vote');
+        ok(ack, { id: v.id });
+      }));
+      socket.on('infamy:vote:cast', guard((p, ack) => {
+        const r = room(), v = infamyVotes.get(r.id);
+        if (!v || v.id !== p.id) throw new Error('The Hall of Infamy vote has closed');
+        if (!v.players.includes(me().name)) throw new Error('Only people at the table when it started can vote');
+        if (v.voted.has(me().name)) throw new Error('You’ve already voted');
+        const ballot = cleanBallot(p.choices, v.ids);
+        v.voted.add(me().name); // that you voted, so nobody votes twice; your choices only go into the totals
+        for (const [id, c] of Object.entries(ballot)) v.totals[id][c]++;
+        for (const s of r.sockets) s.emit('plus:infamy:progress', { voted: v.voted.size, of: v.players.length });
+        ok(ack);
+        if (v.voted.size >= v.players.length) closeInfamyVote(r);
+      }));
+      socket.on('infamy:vote:close', guard((p, ack) => {
+        if (!me().isGM) throw new Error('Only the GM can close the vote');
+        if (!infamyVotes.has(room().id)) throw new Error('The Hall of Infamy vote has closed');
+        closeInfamyVote(room());
+        ok(ack);
+      }));
+
       socket.on('vault:list', guard((p, ack) => {
         ok(ack, { characters: vault.list(me().name).map(({ data, ...c }) => c) });
       }));
@@ -440,6 +574,6 @@ export function lanternPlus(opts = {}) {
       }));
     },
 
-    stop() { stopBackups?.(); quickTunnel?.stop(); forum?.flush(); hall?.flush(); serverPlugins?.stop(); },
+    stop() { stopBackups?.(); quickTunnel?.stop(); forum?.flush(); hall?.flush(); infamy?.flush(); serverPlugins?.stop(); },
   };
 }

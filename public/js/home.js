@@ -175,6 +175,11 @@ async function showDash() {
     const n = d.inducted.length, a = d.archive.length;
     $('#me-hall-line').textContent = n ? `${n} character${n === 1 ? '' : 's'} remembered${a ? ` · ${a} in your Fallen archive` : ''}` : a ? `${a} in your Fallen archive` : 'The characters your tables chose to remember.';
   }).catch(() => {});
+  // and the Hall of Infamy's: the villains the tables voted in
+  api('/api/infamy').then((d) => {
+    const n = d.inducted.length, a = d.archive.length;
+    $('#me-infamy-line').textContent = n ? `${n} villain${n === 1 ? '' : 's'} in the Hall${a ? ` · ${a} in your Rogues’ gallery` : ''}` : a ? `${a} in your Rogues’ gallery` : 'The villains your tables brought down.';
+  }).catch(() => {});
 }
 
 // the profile panel: who you are, since when, and how long you've played
@@ -639,7 +644,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- the account page ----------
-const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join', follower: 'Someone new following me', following: 'New things from people I follow', hall: 'Characters voted into the Hall of Heroes', tribute: 'Tributes to my characters' };
+const NOTE_LABELS = { game: 'Games coming up', event: 'Events I’m in, coming up', poll: 'Date polls in my games', newevent: 'New events in games I like', update: 'Updates to modules in my library', dice: 'Dice I unlock', achievement: 'Achievements I earn', reply: 'Replies to forum threads I’m in', mention: 'When someone @mentions me', review: 'Reviews of my modules', request: 'People asking to join my games', answer: 'Answers to my requests to join', follower: 'Someone new following me', following: 'New things from people I follow', hall: 'Characters voted into the Hall of Heroes', tribute: 'Tributes to my characters', infamy: 'Villains voted into the Hall of Infamy' };
 // the Account page's theme picker
 function renderThemes() {
   const box = $('#acct-themes');
@@ -709,7 +714,7 @@ $('#acct-delete').onsubmit = async (e) => {
 };
 
 // ---------- notifications ----------
-const ICON = { poll: '📅', event: '🎟️', newevent: '✨', game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣', follower: '👋', following: '👀', hall: '🏛️', tribute: '🕯️' };
+const ICON = { poll: '📅', event: '🎟️', newevent: '✨', game: '🗓', update: '⬆️', dice: '🎲', achievement: '🏆', review: '★', request: '✋', answer: '✉️', reply: '💬', mention: '📣', follower: '👋', following: '👀', hall: '🏛️', tribute: '🕯️', infamy: '💀' };
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayWord = (iso) => {
   const d = new Date(iso), t = new Date(), days = Math.round((new Date(d.toDateString()) - new Date(t.toDateString())) / 86400e3);
@@ -738,6 +743,7 @@ function noteHtml(i, n) {
     request: () => `<p><b>${personLink(i.by)}</b> wants to join <b>${esc(i.title)}</b></p>`,
     follower: () => `<p><b>${personLink(i.by)}</b> started following you</p>`,
     hall: () => `<p>${i.mine ? 'Your character ' : ''}<b>${esc(i.title)}</b> was voted into the Hall of Fallen Heroes</p><p class="when">${esc(i.game || '')}</p>`,
+    infamy: () => `<p><b>${esc(i.title)}</b> was voted into the Hall of Infamy</p><p class="when">${esc(i.game || '')}</p>`,
     tribute: () => `<p><b>${personLink(i.by)}</b> left a tribute to <b>${esc(i.title)}</b></p><p class="when">“${esc(i.text)}”</p>`,
     following: () => `<p><b>${personLink(i.by)}</b> ${{ module: 'published', version: 'updated', event: 'is running', lfg: 'is looking for players for' }[i.what]} <b>${esc(i.title)}</b>${i.what === 'version' ? ` (v${i.version})` : ''}</p>${i.what === 'event' ? `<p class="when">${esc(fmtWhen(i.when))}</p>` : ''}`,
     answer: () => `<p>${i.status === 'accepted' ? `You're in <b>${esc(i.title)}</b>` : `Your request to join <b>${esc(i.title)}</b> wasn't accepted this time`}</p>`,
@@ -753,6 +759,7 @@ function noteHtml(i, n) {
     reply: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     hall: `<a class="btn ghost small-btn" href="#hall/${esc(i.entry)}" data-close-notes>See it</a>`,
     tribute: `<a class="btn ghost small-btn" href="#hall/${esc(i.entry)}" data-close-notes>Read</a>`,
+    infamy: `<a class="btn ghost small-btn" href="#infamy/${esc(i.entry)}" data-close-notes>See it</a>`,
     mention: `<a class="btn ghost small-btn" href="#forum/t/${esc(i.thread)}" data-close-notes>Read</a>`,
     following: i.what === 'module' || i.what === 'version' ? `<button class="btn ghost small-btn" data-open-module="${esc(i.module)}">See it</button>`
       : i.what === 'event' ? `<a class="btn ghost small-btn" href="#events" data-close-notes>See it</a>` : `<a class="btn ghost small-btn" href="/lfg.html">See it</a>`,

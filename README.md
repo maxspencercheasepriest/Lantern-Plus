@@ -17,6 +17,7 @@ The core runs on its own (the desktop app, `npm start`) and knows nothing about 
 | `addon/accounts.js`, `community.js`, `serveredition.js` | accounts; modules, vault and LFG stores; backups, updates, the temporary address |
 | `addon/storage.js` | disk space: how much each account uses, and how full the drive is (People ▸ Disk space, Account page) |
 | `addon/hall.js` | the Hall of Heroes: fallen characters, the anonymous memorial vote, tributes (`public/js/hall-view.js`, `public/css/hall.css` draw it) |
+| `addon/infamy.js` | the Hall of Infamy: villains defeated, the same anonymous vote, Returned!, grudges (drawn by `hall-view.js` too) |
 | `public/` | `/home.html` (Your games and the other pages), `/lfg.html` (public), `/plus/js/plus.js` (on the table page) |
 | `server-edition/`, `scripts/build-server.js` | the Lantern Server package |
 | `start-dev.js` | the core with the add-on, for development and the tests |
