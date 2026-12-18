@@ -12,6 +12,7 @@
     { "key": "sessions", "label": "When the next session is set from a date poll", "type": "check", "default": true },
     { "key": "awards", "label": "Session awards (the end-of-session vote)", "type": "check", "default": true },
     { "key": "memorial", "label": "Characters inducted into the Hall of Fallen Heroes", "type": "check", "default": true },
+    { "key": "infamy", "label": "Villains voted into the Hall of Infamy", "type": "check", "default": true },
     { "key": "events", "label": "New events to sign up for", "type": "check", "default": true },
     { "key": "modules", "label": "New modules in the marketplace", "type": "check", "default": true },
     { "key": "threads", "label": "New forum threads", "type": "check", "default": false },

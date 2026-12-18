@@ -7,8 +7,12 @@ import { cleanCardDesign } from '/shared/cards.js';
 document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${new URL('../css/hall.css', import.meta.url).href}">`);
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const THEME_OF_LOOK = { monument: 'fantasy', book: 'twenties', wall: 'cyberpunk', plain: 'gothic' };
+const THEME_OF_LOOK = { monument: 'fantasy', book: 'twenties', wall: 'cyberpunk', plain: 'gothic', wanted: 'western', casefile: 'twenties', bounty: 'cyberpunk' };
 const HEADING = { monument: 'Here lies', book: 'Obituary', wall: 'In memoriam', plain: 'Remembered' };
+// the Hall of Infamy's looks (villains): a wanted poster, a closed case file, a bounty board
+const VILLAIN_HEADING = { wanted: 'Wanted', casefile: 'Case closed', bounty: 'Bounty collected', plain: 'Infamous' };
+/** "Thrown from the airship, by Ada Brightwater · defeated 2 times" */
+export const defeatLine = (e) => [[e.fate, e.foe ? `by ${e.foe}` : ''].filter(Boolean).join(', '), e.defeats > 1 ? `defeated ${e.defeats} times` : ''].filter(Boolean).join(' · ');
 
 /** "Investigator · Call of Cthulhu" */
 export const factsLine = (e, systemName) => [e.facts?.subtitle, systemName(e.system)].filter(Boolean).join(' · ');
@@ -23,6 +27,7 @@ export const cardHtml = (e) => (e.card?.image
 /** An entry as a tile: card, name, facts, epitaph and how the vote went. */
 export function tileHtml(e, { systemName = (s) => s, href = null } = {}) {
   const tag = href ? 'a' : 'div';
+  if (e.villain) return villainTileHtml(e, { systemName, href });
   return `<${tag} class="hall-tile hall-look-${esc(e.look || 'plain')}${e.status === 'inducted' ? ' inducted' : ''}"${href ? ` href="${esc(href)}"` : ''} data-entry="${esc(e.id)}">
     <span class="hall-flames" aria-hidden="true"><i></i><i></i></span>
     <span class="hall-head">${HEADING[e.look] || HEADING.plain}</span>
@@ -30,6 +35,23 @@ export function tileHtml(e, { systemName = (s) => s, href = null } = {}) {
     <span class="hall-name">${esc(e.name)}</span>
     <span class="hall-facts">${esc(factsLine(e, systemName))}</span>
     ${lifeLine(e) ? `<span class="hall-life">${esc(lifeLine(e))}</span>` : ''}
+    ${e.epitaph ? `<span class="hall-epitaph">“${esc(e.epitaph)}”</span>` : ''}
+    <span class="hall-vote">${esc(e.voteLine || '')}</span>
+    ${e.gameTitle ? `<span class="hall-game">${esc(e.gameTitle)}</span>` : ''}
+  </${tag}>`;
+}
+
+/** A villain as a tile: the same, with how they fell, their last words, and a Returned! stamp if they're back. */
+export function villainTileHtml(e, { systemName = (s) => s, href = null } = {}) {
+  const tag = href ? 'a' : 'div';
+  const look = e.look || 'plain';
+  return `<${tag} class="hall-tile hall-villain infamy-look-${esc(look)}${e.status === 'inducted' ? ' inducted' : ''}${e.returned ? ' returned' : ''}"${href ? ` href="${esc(href)}"` : ''} data-entry="${esc(e.id)}">
+    <span class="hall-head">${VILLAIN_HEADING[look] || VILLAIN_HEADING.plain}</span>
+    ${e.returned ? '<span class="infamy-stamp">Returned!</span>' : ''}
+    ${cardHtml(e)}
+    <span class="hall-name">${esc(e.name)}</span>
+    <span class="hall-facts">${esc(factsLine(e, systemName))}</span>
+    ${defeatLine(e) ? `<span class="hall-life">${esc(defeatLine(e))}</span>` : ''}
     ${e.epitaph ? `<span class="hall-epitaph">“${esc(e.epitaph)}”</span>` : ''}
     <span class="hall-vote">${esc(e.voteLine || '')}</span>
     ${e.gameTitle ? `<span class="hall-game">${esc(e.gameTitle)}</span>` : ''}

@@ -563,6 +563,63 @@ test('ACCOUNTS=1: the Hall of Heroes — a death, an anonymous vote, the Hall fo
   assert.ok(prof.achievements.find((a) => a.id === 'remembered').earned);
 });
 
+test('ACCOUNTS=1: the Hall of Infamy — a villain defeated, the vote, Returned!, defeated again, grudges', async () => {
+  const gm = browser('198.51.100.88'), pl = browser('198.51.100.89'), out = browser('198.51.100.90');
+  assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
+  assert.equal((await pl.req('/api/auth/login', { name: 'Wrapper', password: 'wrapper-pw' })).status, 200);
+  assert.equal((await out.req('/api/auth/login', { name: 'Mourner', password: 'mourner-pw' })).status, 200);
+  const gs = gm.socket(), ps = pl.socket();
+  let mora;
+  try {
+    assert.ok((await emit(gs, 'join', { room: 'thaw' })).ok);
+    assert.ok((await emit(ps, 'join', { room: 'thaw' })).ok);
+    const sid = (await emit(gs, 'sheet:create', { system: 'traveller', data: { name: 'Captain Mora Vex' } })).id;
+    assert.match((await emit(ps, 'infamy:defeat', { sheetId: sid })).error, /Only the GM/);
+    const chat = new Promise((r) => ps.on('chat', (m) => m.from === 'Hall of Infamy' && /defeated/.test(m.text) && r(m)));
+    const d1 = await emit(gs, 'infamy:defeat', { sheetId: sid, fate: 'Spaced from her own airlock', foe: 'Wrapper', epitaph: 'You’ll never find the cargo.' });
+    assert.ok(d1.ok, d1.error);
+    assert.match((await chat).text, /Captain Mora Vex has been defeated: Spaced from her own airlock, by Wrapper/);
+    assert.match((await emit(gs, 'infamy:defeat', { sheetId: sid })).error, /already/);
+    const list = await emit(ps, 'infamy:list', {});
+    assert.equal(list.entries.length, 1);
+    mora = list.entries[0];
+    assert.ok(list.look in list.looks);
+    assert.equal(mora.voteLine, 'Waiting for the table’s vote');
+    // heroes aren't touched: she isn't in the Fallen archive
+    assert.ok(!(await emit(ps, 'hall:list', {})).entries.some((e) => e.name === 'Captain Mora Vex'));
+    const opened = new Promise((r) => ps.once('plus:infamy:vote', r));
+    assert.ok((await emit(gs, 'infamy:vote:start', {})).ok);
+    const v = await opened;
+    assert.equal(v.entries[0].fate, 'Spaced from her own airlock');
+    const result = new Promise((r) => gs.once('plus:infamy:result', r));
+    assert.ok((await emit(ps, 'infamy:vote:cast', { id: v.id, choices: { [mora.id]: 'yes' } })).ok);
+    assert.ok((await emit(gs, 'infamy:vote:cast', { id: v.id, choices: { [mora.id]: 'yes' } })).ok);
+    assert.equal((await result).entries[0].status, 'inducted');
+    // she comes back, and is beaten again: the same entry, still in the Hall
+    assert.match((await emit(ps, 'infamy:returned', { id: mora.id })).error, /Only the GM/);
+    assert.ok((await emit(gs, 'infamy:returned', { id: mora.id, note: 'A clone in the vault', announce: false })).ok);
+    assert.equal((await emit(gs, 'infamy:list', {})).entries[0].returned.note, 'A clone in the vault');
+    const d2 = await emit(gs, 'infamy:defeat', { sheetId: sid, fate: 'Shot down over Regina', announce: false });
+    assert.ok(d2.again);
+    const again = (await emit(gs, 'infamy:list', {})).entries[0];
+    assert.equal(again.defeats, 2);
+    assert.equal(again.returned, null);
+    assert.equal(again.status, 'inducted');
+  } finally { gs.close(); ps.close(); }
+  const outHall = (await out.req('/api/infamy')).data;
+  assert.ok(outHall.inducted.some((e) => e.id === mora.id && e.villain));
+  assert.ok(!(await out.req('/api/hall')).data.inducted.some((e) => e.name === 'Captain Mora Vex'));
+  assert.equal((await out.req(`/api/infamy/${mora.id}/tribute`, { text: 'Never met her' })).status, 403);
+  const g = await pl.req(`/api/infamy/${mora.id}/tribute`, { kind: 'grudge', text: 'She sold my ship for scrap.' });
+  assert.equal(g.status, 200);
+  assert.equal(g.data.tribute.kind, 'grudge');
+  const detail = (await out.req(`/api/infamy/${mora.id}`)).data;
+  assert.equal(detail.entry.voteLine, 'Infamous, by unanimous vote');
+  assert.equal(detail.kinds.grudge, 'Grudge');
+  const notes = (await gm.req('/api/me/notifications')).data.items;
+  assert.ok(notes.some((i) => i.kind === 'infamy' && i.entry === mora.id));
+});
+
 test('ACCOUNTS=1: date polls set the next session; events become games with everyone in them', async () => {
   const gm = browser('198.51.100.91'), pl = browser('198.51.100.92');
   assert.equal((await gm.req('/api/auth/login', { name: 'Flick', password: 'lantern-gm' })).status, 200);
