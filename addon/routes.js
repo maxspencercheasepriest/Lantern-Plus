@@ -298,6 +298,8 @@ export function mountRoutes(core, plus) {
     fs.writeFileSync(path.join(ROOMS_DIR, `${id}.json`), JSON.stringify(game));
     // its Lantern Connect setup (no keys came with it: the new GM types their own)
     if (snap.connect && core.importConnect) { try { core.importConnect(id, snap.connect, user.name); } catch (e) { log(`  ${id}: its Connect setup wasn't added: ${e.message}`); } }
+    // its Traveller market catalogue (server-wide; only admins add one, anyone can use one that's here)
+    if (snap.market && core.importMarket) { try { core.importMarket(id, snap.market, user.name); } catch (e) { log(`  ${id}: its market catalogue wasn't added: ${e.message}`); } }
     // the module's PDFs: shared with this game's players as the author had them
     for (const p of m.pdfs || []) {
       if (!library.get(p.id)) continue;

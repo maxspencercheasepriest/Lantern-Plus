@@ -109,6 +109,7 @@ const counts = (snap) => ({
   scenes: snap.scenes?.length || 0, notes: snap.notes?.length || 0, handouts: snap.handouts?.length || 0,
   npcs: snap.sheets?.length || 0, tracks: snap.audio?.tracks?.length || 0, tables: snap.tables?.length || 0,
   connect: snap.connect?.requests?.length || 0,
+  market: snap.market?.catalogue?.items?.length || 0,
 });
 
 export class Modules {

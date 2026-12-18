@@ -344,6 +344,23 @@ test('Lantern Server: publish, the marketplace, library, starting a game from a 
   const imported = (await im.json()).module;
   assert.deepEqual([imported.title, imported.importedBy, imported.origin.author], ['Gallows Hill', 'Kirsty', 'Flick']);
 
+  // a private module that's just a Traveller market: only its importer sees it; a game started from it uses the catalogue
+  const mfile = path.join(dataDir, 'market-test.lantern');
+  await writeLantern(mfile, { format: 1, meta: { title: 'Market', author: 'Flick', ruleset: 'traveller', visibility: 'private' },
+    snapshot: { settings: { ruleset: 'traveller' }, market: { catalogue: { name: 'Shop Test', items: [{ cat: 'armour', name: 'Vest', tl: 8, price: 500, kind: 'armour', protection: 4 }] } } } }, []);
+  const mfd = new FormData();
+  mfd.append('file', new Blob([fs.readFileSync(mfile)]), 'Market.lantern');
+  const mim = await fetch(`${URL}/api/modules/import`, { method: 'POST', body: mfd, headers: { cookie: gm.cookie } });
+  assert.equal(mim.status, 200);
+  const mmod = (await mim.json()).module;
+  assert.deepEqual([mmod.visibility, mmod.contents.market], ['private', 1]);
+  assert.equal((await kirsty.req(`/api/modules/${mmod.id}`)).status, 404, 'private: Flick’s alone');
+  assert.equal((await gm.req('/api/games', { title: 'Traveller Shop', module: mmod.id })).status, 200);
+  assert.ok(fs.existsSync(path.join(dataDir, 'market-catalogues', 'shop-test.json')));
+  await new Promise((r) => setTimeout(r, 1200)); // the game's save is debounced
+  const shopGame = JSON.parse(fs.readFileSync(path.join(dataDir, 'rooms', 'traveller-shop.json'), 'utf8'));
+  assert.deepEqual([shopGame.settings.ruleset, shopGame.market?.catalogue], ['traveller', 'shop-test']);
+
   // withdrawing and taking down
   assert.equal((await kirsty.req(`/api/modules/${pub.id}/withdraw`, {})).status, 403);
   await gm.req(`/api/modules/${pub.id}/withdraw`, {});
