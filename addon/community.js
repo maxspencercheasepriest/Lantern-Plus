@@ -141,13 +141,15 @@ export class Modules {
     const { reviews, ...rest } = m;
     return { ...rest, ...this.rating(m), inLibrary: !!lib, update: !!lib && lib.seen < m.version };
   }
-  /** The marketplace: everything published and not withdrawn, newest first. */
+  /** Who may see a module: everyone if it's Public; a Private one only its author (or whoever imported its file). */
+  canSee(m, user = '') { return !!m && (m.visibility === 'public' || (!!user && (m.author === user || m.importedBy === user))); }
+  /** The marketplace: everything published and not withdrawn that this person may see, newest first. */
   market(user = '') {
-    return Object.values(this.mods).filter((m) => !m.withdrawn).sort((a, b) => b.updated - a.updated).map((m) => this.card(m, user));
+    return Object.values(this.mods).filter((m) => !m.withdrawn && this.canSee(m, user)).sort((a, b) => b.updated - a.updated).map((m) => this.card(m, user));
   }
   detail(id, user = '') {
     const m = this.get(id);
-    if (!m) return null;
+    if (!m || !this.canSee(m, user)) return null;
     return { ...this.card(m, user), reviews: [...(m.reviews || [])].sort((a, b) => b.at - a.at) };
   }
 
@@ -275,7 +277,7 @@ export class Modules {
   libraryOf(user) {
     return Object.entries(this.libs[user] || {}).map(([id, e]) => {
       const m = this.get(id);
-      return m && { ...this.card(m, user), added: e.added };
+      return m && this.canSee(m, user) && { ...this.card(m, user), added: e.added };
     }).filter(Boolean).sort((a, b) => (b.update - a.update) || a.title.localeCompare(b.title));
   }
   /**

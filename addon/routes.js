@@ -106,8 +106,24 @@ export function mountRoutes(core, plus) {
   }
 
   // pages: the table needs a login; the front page is "My games"
+  // The table display (a TV) has no login: its link's key is its pass, kept in a cookie so its pictures load too.
+  const DISPLAY_COOKIE = 'lantern_display';
+  const displayOk = (roomId, key) => {
+    if (!roomId || !key || !okRoomId(roomId) || (!rooms.has(roomId) && !fs.existsSync(path.join(ROOMS_DIR, `${roomId}.json`)))) return false;
+    const r = getRoom(roomId);
+    return !!r.displayKey && safeEqual(String(key), r.displayKey);
+  };
+  const displayPass = (req) => { const v = readCookie(req.get('cookie'), DISPLAY_COOKIE) || ''; const i = v.indexOf(':'); return i > 0 && displayOk(v.slice(0, i), v.slice(i + 1)); };
+  // uploaded files (maps, pictures, music, photos) only for people signed in: a copied link alone doesn't open them
+  const needLogin = (req, res, next) => (userOf(req) || displayPass(req) ? next() : res.status(401).type('text').send('Sign in to Lantern to see this.'));
+  app.use('/uploads', needLogin);
+  app.use('/token-art', needLogin);
   app.get('/', (req, res, next) => {
     if (!req.query.room) return res.redirect('/home.html');
+    if (req.query.display && displayOk(String(req.query.room), String(req.query.display))) {
+      res.set('Set-Cookie', `${DISPLAY_COOKIE}=${encodeURIComponent(`${req.query.room}:${req.query.display}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`);
+      return next();
+    }
     if (!userOf(req)) return res.redirect(`/home.html?next=${encodeURIComponent(req.originalUrl)}`);
     next();
   });
@@ -273,7 +289,7 @@ export function mountRoutes(core, plus) {
   const titleOf = (room, saved) => normalPage((saved || savedRoom(room))?.page).title || room;
   function startFromModule(moduleId, id, title, user) {
     const m = modules.get(moduleId);
-    if (!m || !modules.inLibrary(user.name, moduleId)) throw new Error('Add that module to your library first');
+    if (!m || !modules.canSee(m, user.name) || !modules.inLibrary(user.name, moduleId)) throw new Error('Add that module to your library first');
     if (m.kind === 'plugin') throw new Error('That’s a game plugin: turn it on in one of your games instead');
     if (m.kind === 'connect') throw new Error('That’s a Connect template: add it to one of your games instead');
     const snap = modules.snapshot(moduleId);
@@ -285,7 +301,7 @@ export function mountRoutes(core, plus) {
     // the module's PDFs: shared with this game's players as the author had them
     for (const p of m.pdfs || []) {
       if (!library.get(p.id)) continue;
-      library.addRoom?.(p.id, id); // PDFs belong to games: this new game gets the module's
+      library.addRoom?.(p.id, id, user.name); // PDFs belong to games and their GM: this new game (and its GM) gets the module's
       if (p.share === 'all') library.update(p.id, id, { share: 'all' });
     }
     modules.seen(user.name, moduleId);
@@ -301,12 +317,14 @@ export function mountRoutes(core, plus) {
       const game=gameFromModule(snap,{id,title,gm:req.user.name});
       fs.writeFileSync(path.join(ROOMS_DIR,id+'.json'),JSON.stringify(game),{flag:'wx'});
       library.copyShares?.(req.params.room,id); // the source game's PDFs (and who could see them) come too
+      for(const d of library.docs||[]) if(library.gamesOf?.(d).includes(id)) library.addRoom(d.id,id,req.user.name); // and they're this GM's there
       accounts.setRole(req.user.name,id,'gm');
       const invite=accounts.createInvite(id,'player',req.user.name);
       res.json({room:id,invite:invite.code,expires:invite.expires});
     }catch(e){fail400(res,e)}
   });
-  const mod = (req, res) => { const m = modules.get(req.params.id); if (!m) { res.status(404).json({ error: "That module isn't here any more" }); return null; } return m; };
+  // a Private module is only its author's: to anyone else it isn't there
+  const mod = (req, res) => { const m = modules.get(req.params.id); if (!m || !modules.canSee(m, userOf(req)?.name)) { res.status(404).json({ error: "That module isn't here any more" }); return null; } return m; };
   const mine = (req, m) => m.author === req.user.name || m.importedBy === req.user.name || req.user.admin;
 
   app.get('/api/modules', signedIn, (req, res) => res.json({ modules: modules.market(req.user.name) }));
@@ -357,7 +375,7 @@ export function mountRoutes(core, plus) {
     res.json({
       title: titleOf(room, saved), description: normalPage(saved.page).description, ruleset: saved.settings?.ruleset || '',
       contents: { scenes: snap.scenes.length, notes: snap.notes.length, handouts: snap.handouts.length, npcs: snap.sheets.length, tracks: snap.audio?.tracks?.length || 0, tables: (snap.tables?.length || 0) + (snap.npcs?.length || 0), connect: (saved.connect?.requests?.length || 0) + (saved.connect?.hooks?.length || 0) },
-      pdfs: library.docs.filter((d) => !library.inGame || library.inGame(d, room)).map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
+      pdfs: library.docs.filter((d) => (!library.inGame || library.inGame(d, room)) && (!library.owns || library.owns(d, req.user))).map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
       module: m ? modules.card(m, req.user.name) : null,
     });
   });
@@ -385,7 +403,7 @@ export function mountRoutes(core, plus) {
         cover = `/uploads/${crypto.randomBytes(12).toString('hex')}.jpg`;
         fs.copyFileSync(thumb, path.join(UPLOAD_DIR, path.basename(cover)));
       }
-      const pdfs = (Array.isArray(p.pdfs) ? p.pdfs : []).map((id) => library.get(String(id))).filter((d) => d && (!library.inGame || library.inGame(d, room)))
+      const pdfs = (Array.isArray(p.pdfs) ? p.pdfs : []).map((id) => library.get(String(id))).filter((d) => d && (!library.inGame || library.inGame(d, room)) && (!library.owns || library.owns(d, req.user)))
         .map((d) => ({ id: d.id, title: d.title, share: d.share?.[room] === 'all' ? 'all' : 'none' }));
       const m = modules.publish({
         room, author: existing?.author || req.user.name, title: p.title, description: p.description, ruleset: saved.settings?.ruleset || '',
@@ -623,7 +641,7 @@ export function mountRoutes(core, plus) {
     for (const f of accounts.followersOf(fresh.name)) items.push({ kind: 'follower', at: f.at, by: f.name });
     for (const [who, since] of Object.entries(fresh.follows || {})) {
       for (const m of Object.values(modules.mods)) {
-        if (m.author !== who || m.origin || m.withdrawn) continue;
+        if (m.author !== who || m.origin || m.withdrawn || !modules.canSee(m, fresh.name)) continue;
         if (m.published > since) items.push({ kind: 'following', what: 'module', at: m.published, by: who, title: m.title, module: m.id });
         if (m.version > 1 && m.updated > since && m.updated > m.published + 60e3 && !modules.libraryOf(fresh.name).some((x) => x.id === m.id)) {
           items.push({ kind: 'following', what: 'version', at: m.updated, by: who, title: m.title, module: m.id, version: m.version });

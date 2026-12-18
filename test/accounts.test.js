@@ -237,7 +237,7 @@ test('ACCOUNTS=1: signing up, every campaign for admins, new games with a name, 
   const r = await res.json();
   assert.deepEqual(r.campaigns.map((c) => [c.from, c.id]).sort(), [['forest-of-fear-flight-into-darkness', 'forest-of-fear-flight-into-darkness-2'], ['masks', 'masks']]);
   assert.equal(r.uploads, 1); assert.equal(r.pdfs, 1);
-  assert.equal((await fetch(`${URL}/uploads/abc123.png`)).status, 200);
+  assert.equal((await fetch(`${URL}/uploads/abc123.png`, { headers: { cookie: gm.cookie } })).status, 200);
   all = (await gm.req('/api/me/games')).data;
   const masks = all.games.find((x) => x.room === 'masks');
   assert.deepEqual([masks.role, masks.title, masks.ruleset, masks.thumb], ['gm', 'Masks of Nyarlathotep', 'coc7', true]);
@@ -271,7 +271,10 @@ test('ACCOUNTS=1: profile photos — real pictures only, shown to signed-in peop
   assert.equal((await send(gm, Buffer.alloc(3 * 1024 * 1024, 1))).status, 400, 'too big');
   const first = await (await send(gm, jpeg)).json();
   assert.match(first.avatar, /^\/uploads\/[a-f0-9]{24}\.jpg$/);
-  assert.equal((await fetch(`${URL}${first.avatar}`)).status, 200);
+  assert.equal((await fetch(`${URL}${first.avatar}`, { headers: { cookie: gm.cookie } })).status, 200);
+  const got = await fetch(`${URL}${first.avatar}`, { headers: { cookie: gm.cookie } });
+  assert.match(got.headers.get('cache-control'), /^private/, 'no shared cache keeps it');
+  assert.equal((await fetch(`${URL}${first.avatar}`)).status, 401, 'uploads need a login');
   assert.equal((await gm.req('/api/auth/status')).data.user.avatar, first.avatar);
   assert.equal((await gm.req('/api/avatars')).data.avatars.Flick, first.avatar);
   assert.equal((await stranger.req('/api/avatars')).status, 401);
@@ -279,7 +282,7 @@ test('ACCOUNTS=1: profile photos — real pictures only, shown to signed-in peop
   const second = await (await send(gm, jpeg)).json();
   assert.notEqual(second.avatar, first.avatar);
   await new Promise((r) => setTimeout(r, 200));
-  assert.equal((await fetch(`${URL}${first.avatar}`)).status, 404);
+  assert.equal((await fetch(`${URL}${first.avatar}`, { headers: { cookie: gm.cookie } })).status, 404);
   assert.equal((await gm.req('/api/me/avatar/delete', {})).status, 200);
   assert.equal((await gm.req('/api/auth/status')).data.user.avatar, null);
   assert.deepEqual((await gm.req('/api/avatars')).data.avatars, {});
@@ -807,6 +810,14 @@ test('ACCOUNTS=1: a game’s campaign page from Your games, the table display wi
     const { path: link } = await emit(gs, 'display:link', {});
     const key = new globalThis.URL(link, 'http://x').searchParams.get('display');
     assert.ok((await emit(tv, 'join', { room: 'hallow', display: key })).display);
+    // its page opens without a login, and the pass it gets lets its pictures load (a stranger's fetch doesn't)
+    const tvPage = await fetch(`${URL}${link}`, { redirect: 'manual' });
+    assert.equal(tvPage.status, 200);
+    const pass = tvPage.headers.get('set-cookie').split(';')[0];
+    assert.match(pass, /^lantern_display=/);
+    assert.equal((await fetch(`${URL}/uploads/none.jpg`)).status, 401);
+    assert.equal((await fetch(`${URL}/uploads/none.jpg`, { headers: { cookie: pass } })).status, 404);
+    assert.equal((await fetch(`${URL}/uploads/none.jpg`, { headers: { cookie: 'lantern_display=hallow%3Awrong' } })).status, 401);
     // deleting: GMs only, with the name typed
     assert.equal((await pl.req('/api/games/hallow/delete', { confirm: 'hallow' })).status, 403);
     assert.equal((await gm.req('/api/games/hallow/delete', { confirm: 'nope' })).status, 400);
