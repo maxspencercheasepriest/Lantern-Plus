@@ -283,7 +283,11 @@ export function mountRoutes(core, plus) {
     // its Lantern Connect setup (no keys came with it: the new GM types their own)
     if (snap.connect && core.importConnect) { try { core.importConnect(id, snap.connect, user.name); } catch (e) { log(`  ${id}: its Connect setup wasn't added: ${e.message}`); } }
     // the module's PDFs: shared with this game's players as the author had them
-    for (const p of m.pdfs || []) if (p.share === 'all' && library.get(p.id)) library.update(p.id, id, { share: 'all' });
+    for (const p of m.pdfs || []) {
+      if (!library.get(p.id)) continue;
+      library.addRoom?.(p.id, id); // PDFs belong to games: this new game gets the module's
+      if (p.share === 'all') library.update(p.id, id, { share: 'all' });
+    }
     modules.seen(user.name, moduleId);
   }
   // Convention runs are independent copies; the source campaign is never reset.
@@ -296,6 +300,7 @@ export function mountRoutes(core, plus) {
       const snap=moduleSnapshot(source,{gms:gmsOf(req.params.room,source)});
       const game=gameFromModule(snap,{id,title,gm:req.user.name});
       fs.writeFileSync(path.join(ROOMS_DIR,id+'.json'),JSON.stringify(game),{flag:'wx'});
+      library.copyShares?.(req.params.room,id); // the source game's PDFs (and who could see them) come too
       accounts.setRole(req.user.name,id,'gm');
       const invite=accounts.createInvite(id,'player',req.user.name);
       res.json({room:id,invite:invite.code,expires:invite.expires});
@@ -352,7 +357,7 @@ export function mountRoutes(core, plus) {
     res.json({
       title: titleOf(room, saved), description: normalPage(saved.page).description, ruleset: saved.settings?.ruleset || '',
       contents: { scenes: snap.scenes.length, notes: snap.notes.length, handouts: snap.handouts.length, npcs: snap.sheets.length, tracks: snap.audio?.tracks?.length || 0, tables: (snap.tables?.length || 0) + (snap.npcs?.length || 0), connect: (saved.connect?.requests?.length || 0) + (saved.connect?.hooks?.length || 0) },
-      pdfs: library.docs.map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
+      pdfs: library.docs.filter((d) => !library.inGame || library.inGame(d, room)).map((d) => ({ id: d.id, title: d.title, size: d.size, shared: d.share?.[room] !== undefined })),
       module: m ? modules.card(m, req.user.name) : null,
     });
   });
@@ -380,7 +385,7 @@ export function mountRoutes(core, plus) {
         cover = `/uploads/${crypto.randomBytes(12).toString('hex')}.jpg`;
         fs.copyFileSync(thumb, path.join(UPLOAD_DIR, path.basename(cover)));
       }
-      const pdfs = (Array.isArray(p.pdfs) ? p.pdfs : []).map((id) => library.get(String(id))).filter(Boolean)
+      const pdfs = (Array.isArray(p.pdfs) ? p.pdfs : []).map((id) => library.get(String(id))).filter((d) => d && (!library.inGame || library.inGame(d, room)))
         .map((d) => ({ id: d.id, title: d.title, share: d.share?.[room] === 'all' ? 'all' : 'none' }));
       const m = modules.publish({
         room, author: existing?.author || req.user.name, title: p.title, description: p.description, ruleset: saved.settings?.ruleset || '',

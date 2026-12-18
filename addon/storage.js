@@ -78,7 +78,7 @@ export function storageReport({ dataDir, users = {}, docs = [], mods = {}, chars
   }
   for (const d of docs) {
     if (!d?.id) continue;
-    const where = d.room ? [d.room] : Object.keys(d.share || {});
+    const where = d.room ? [d.room, ...(d.rooms || [])] : (d.rooms || Object.keys(d.share || {}));
     const hs = where.length ? where.map((r) => `game:${r}`) : d.by ? [`user:${d.by}`] : [];
     for (const rel of libFiles.get(d.id) || []) for (const h of hs) hold(rel, h);
   }
