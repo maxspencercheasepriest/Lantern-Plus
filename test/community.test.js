@@ -75,8 +75,11 @@ test('modules: publish, versions, library, update notes, reviews, withdraw and t
     assert.deepEqual([m.version, m.contents.scenes, m.contents.npcs, m.contents.tracks], [1, 1, 2, 1]);
     assert.ok(mods.inLibrary('Flick', m.id), 'the author has it');
     mods.addToLibrary('Kirsty', m.id);
+    assert.deepEqual(mods.libraryOf('Kirsty'), [], 'a Private module is only its author’s');
+    assert.equal(mods.detail(m.id, 'Kirsty'), null);
+    mods.mods[m.id].visibility = 'public'; // as if published publicly
     assert.equal(mods.libraryOf('Kirsty')[0].update, false);
-    const m2 = mods.publish({ room: 'masks', author: 'Flick', title: 'Masks of N.', visibility: 'private', snapshot: snap });
+    const m2 = mods.publish({ room: 'masks', author: 'Flick', title: 'Masks of N.', visibility: 'public', shareOk: true, snapshot: snap });
     assert.equal(m2.id, m.id, 'publishing again is a new version of the same module');
     assert.equal(m2.version, 2);
     assert.equal(mods.libraryOf('Kirsty')[0].update, true, 'Kirsty is told there’s an update');
@@ -276,7 +279,15 @@ test('Lantern Server: publish, the marketplace, library, starting a game from a 
   const pub = (await gm.req('/api/games/masks/publish', { title: 'Masks of Nyarlathotep', description: 'Around the world, 1925', visibility: 'private' })).data.module;
   assert.deepEqual([pub.version, pub.visibility, pub.author], [1, 'private', 'Flick']);
   assert.match(pub.cover, /^\/uploads\/[a-f0-9]{24}\.jpg$/, 'the game’s thumbnail is the cover');
-  assert.equal((await fetch(URL + pub.cover)).status, 200);
+  assert.equal((await fetch(URL + pub.cover, { headers: { cookie: gm.cookie } })).status, 200);
+  assert.equal((await fetch(URL + pub.cover)).status, 401, 'pictures need a login');
+
+  // a Private module is Flick's alone: not in Kirsty's marketplace, and not there if she asks for it
+  assert.deepEqual((await kirsty.req('/api/modules')).data.modules, []);
+  assert.equal((await kirsty.req(`/api/modules/${pub.id}`)).status, 404);
+  assert.equal((await kirsty.req(`/api/modules/${pub.id}/library`, { on: true })).status, 404);
+  assert.equal((await gm.req('/api/modules')).data.modules[0].id, pub.id, 'Flick sees his own');
+  await gm.req('/api/games/masks/publish', { title: 'Masks of Nyarlathotep', description: 'Around the world, 1925', visibility: 'public', shareOk: true });
 
   // the marketplace and Kirsty's library
   const market = (await kirsty.req('/api/modules')).data.modules;
@@ -308,7 +319,7 @@ test('Lantern Server: publish, the marketplace, library, starting a game from a 
   } finally { ks.close(); }
 
   // update notes: Flick republishes, Kirsty sees there's an update
-  await gm.req('/api/games/masks/publish', { title: 'Masks of Nyarlathotep', visibility: 'private' });
+  await gm.req('/api/games/masks/publish', { title: 'Masks of Nyarlathotep', visibility: 'public', shareOk: true });
   assert.equal((await kirsty.req('/api/my-library')).data.modules[0].update, true);
   assert.equal((await kirsty.req('/api/games/masks/publish', { title: 'Mine now', visibility: 'private' })).status, 403);
 
@@ -317,8 +328,10 @@ test('Lantern Server: publish, the marketplace, library, starting a game from a 
   const rv = (await kirsty.req(`/api/modules/${pub.id}/review`, { stars: 4, text: 'Brilliant' })).data.module;
   assert.deepEqual([rv.stars, rv.reviews[0].by], [4, 'Kirsty']);
 
-  // private modules don't leave the server; public ones export to a file another server can import
-  assert.equal((await kirsty.req(`/api/modules/${pub.id}/export`)).status, 403);
+  // made Private again, it leaves Kirsty's marketplace and library; public ones export to a file another server can import
+  await gm.req('/api/games/masks/publish', { title: 'Masks of Nyarlathotep', visibility: 'private' });
+  assert.equal((await kirsty.req(`/api/modules/${pub.id}/export`)).status, 404);
+  assert.ok(!(await kirsty.req('/api/my-library')).data.modules.some((m) => m.id === pub.id));
   await gm.req('/api/games/masks/publish', { title: 'Gallows Hill', visibility: 'public', shareOk: true });
   const ex = await kirsty.req(`/api/modules/${pub.id}/export`);
   assert.equal(ex.status, 200);

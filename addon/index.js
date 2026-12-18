@@ -138,6 +138,8 @@ export function lanternPlus(opts = {}) {
   return {
     home: true, // "/" without a game goes to Your games
     propMaker: true,
+    ownUploads: true, // props and PDFs a GM adds are theirs alone (Flick, 18 Dec 2026)
+    privateFiles: true, // /uploads and /token-art need a login (routes.js), so no shared cache may keep them
     clientScripts: ['/plus/js/plus.js'],
 
     setup(core) {
