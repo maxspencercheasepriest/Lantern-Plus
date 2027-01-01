@@ -1,6 +1,6 @@
 # Lantern Plus: notes for Claude
 
-The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.63.0** (`package.json`), which is Lantern Server's version.
+The private, paid side of Lantern VTT, for **Flick** (GitHub: maxspencercheasepriest). Repo: `maxspencercheasepriest/Lantern-Plus` (made **public** by Flick on 29 Nov 2026 to get past the Actions storage limit; still all rights reserved, no licence). Version **0.63.1** (`package.json`), which is Lantern Server's version.
 
 Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, conventions, British English UI, testing tips, licensing rules). Everything there applies here.
 
@@ -9,7 +9,7 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Flick wants every core change in Plus too** (29 Nov 2026): whenever the core moves, move `core/` to it, run the tests, bump this version, push and build, so lanternrpg.party gets it. Do it straight after pushing the core.
 - **Plus is the only release for now** (Flick, 11 Dec 2026): build Plus (the server package) after every change and tell Flick the exact `vX.Y.Z` tag to push; don't build the core's desktop/Android installers unless asked.
 
-- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.66.0, commit 4d78e9a, since Plus 0.63.0): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
+- `core/` is a **git submodule** of the free core, `maxspencercheasepriest/lantern-vtt` (public). It's pinned to a commit (core 0.66.1, commit eede5ba, since Plus 0.63.1): to move to a newer core, `cd core && git fetch origin && git checkout <commit or tag> && cd .. && git add core`, then run the tests.
 - The core never mentions logins. It offers hooks, and `addon/index.js` (`lanternPlus(opts)`) plugs in:
   - `startServer({ addon })`: `addon.setup(core)` gets the core's helpers (`app`, `express`, `multer`, `rooms`, `getRoom`, `save`, `persisted`, `normalPage`, `sendPage`, `sendSheets`, `sendLibraryAll`, `listCampaigns`, `slugOf`, `okRoomId`, `str`, `uid`, `safeEqual`, `cleanSheetData`, `canEditSheet`, getters `library` and `io`, plus the paths and `VERSION` = the core's version). It's called **before** the core's static files and before the PDF library exists, so reach `core.library` lazily (a Proxy does that in index.js and routes.js).
   - `addon.join({ socket, payload, room })` → `{ name, isGM }` or `{ error }`: who's joining, from the login cookie.
@@ -106,6 +106,8 @@ Read the core's handover too: `core/CLAUDE.md` (how Flick likes to work, convent
 - **Everything stays in its game** (core 0.65.2, Plus 0.62.2; Flick 18 Dec 2026: "anything added to one game should only show in one game"): PDFs and plugins are per game in the core (see its CLAUDE.md). Plus: `startFromModule` calls `library.addRoom` for the module's PDFs, convention runs `library.copyShares(source, id)`, the publish dialog lists/accepts only `library.inGame` PDFs, `storage.js` counts `doc.rooms`. Still server-wide on purpose: token art and market catalogues (admins), modules in the marketplace.
 - **Uploads are yours; files need a login** (core 0.65.3, Plus 0.62.3; Flick chose "Only me, and links need a login" 18 Dec 2026): index.js sets `ownUploads: true` (a GM's props/PDFs are theirs; a co-GM sees them only when shown/shared) and `privateFiles: true`. routes.js `needLogin` on `/uploads` and `/token-art` (401 unless signed in or a **table display pass**: `/?room=…&display=<key>` now opens without a login and sets cookie `lantern_display=<room>:<key>`, checked against `room.displayKey` by `displayPass`). Marketplace: `Modules.canSee(m, user)` = public, or author/importer; `market`, `detail`, `libraryOf`, `mod()` (every `/api/modules/:id…` route), notifications and `startFromModule` use it, so a **Private** module is its author's alone. Module and convention games give the new GM ownership of their PDFs (`addRoom(id, room, name)`); the publish dialog lists only your own PDFs.
 - **Props per game** (core 0.65.1, Plus 0.62.1; Flick 18 Dec 2026: props added for the Thaw game showed in every game): all core. Uploaded prop collections belong to the game they were added in; older ones go to the games that used them, else stay everywhere with an *every game* tag and a GM **Only this game** button.
+
+- **The Android app joins lanternrpg.party** (core 0.66.1, Plus 0.63.1; Flick asked 1 Jan 2027): the app opens this site in its own web view, so logins, Your games and every Plus page work there with nothing extra here. The app only trusts `lanternrpg.party`: if the domain changes, the app needs a new build (see the core's CLAUDE.md).
 
 ## Backlog
 
